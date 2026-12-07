@@ -33,6 +33,8 @@ PD 要求所有云实例的 `stage_role` 集合**恰好**是 `{prefill, decode}`
 | cloud 3 / decode | 3 | `76.76.26.195` | `2,3` | `8601` / `29526` | `6101` / `7201` / `8101` | consumer `14580` | `cloud2_d.sh` |
 | PD proxy | — | `76.76.26.195` | — | `8102` | — | — | `start_proxy.sh` |
 
+- **模型路径逐机不同**：194 的两条边 `/weight/Qwen3.6-27B/`；195 `/home/weight/Qwen3.6-27B/`；
+  **18 `/home/extra/Qwen3.6-27B/`**（18 的权重在 `/home/extra` 下，不在 `/home/weight`）。
 - **两台云机的端口号相同**（P `6100/7200/8100`、D `6101/7201/8101`、API `8600/8601`、master `29525/29526`）：
   端口命名空间按地址独立（`topology.py:581-591`），Proxy 用 `cloud_id` + URL 区分。
   **因此本包与 `../2e_dp1_tp2_194_194_195`、`../sidecar` 等包在 195 上端口完全重叠，不能同时跑。**
@@ -46,15 +48,15 @@ PD 要求所有云实例的 `stage_role` 集合**恰好**是 `{prefill, decode}`
   （每个进程都在固定预算 12 GiB 之内，但 194 的可用内存要留够）。
 - 两条边用**同一个租户密钥**（`/vllm-workspace/lwd_tenant.key`），`consumer_id` 分别为 `edge-0` / `edge-1`。
 
-> ⚠️ **18 这台机器的三项未确认**（仓里没有它的配置记录），脚本里按 195 的取值写死，不对就改：
+> ⚠️ **18 这台机器还有两项未确认**（仓里没有它的配置记录），脚本里按 194/195 的取值写死，不对就改：
 >
 > | 项 | 脚本里的默认值 | 改法 |
 > | --- | --- | --- |
 > | RoCE 设备名 | `rocep67s0f0:1,enp67s0f0np0`（与 194/195 相同） | `cloud_p.sh` / `cloud_d.sh` 顶部那行 `UCX_NET_DEVICES`，或 `UCX_NET_DEVICES=... bash cloud_p.sh` |
-> | 权重路径 | `/home/weight/Qwen3.6-27B/`（与 195 相同） | 两个脚本的 `serve <路径>` |
-> | libucp 目录 | `/vllm-workspace/ucx/lib`（`env.sh` 默认） | `LWD_UCX_LIB_DIR=<dir> bash cloud_p.sh` |
+> | libucp 目录 | `/vllm-workspace/ucx/lib`（`env.sh` 默认） | `LWD_UCX_LIB_DIR=<dir> bash cloud_p.sh`（17/231 上是 `/home/extra/ucx/lib`） |
 >
 > 用 `ls /sys/class/infiniband` 与 `ip -br addr` 核对 18 的 IB 设备 / 数据网卡名。
+> 权重路径已按 18 的实际布局写为 `/home/extra/Qwen3.6-27B/`。
 
 ## 3. P/D 配对：默认不跨机
 
@@ -173,8 +175,7 @@ curl -s http://76.76.26.194:8511/v1/chat/completions \
    **不能同时跑**。
 3. **NPU 被占**：edge 0 用 NPU `5`、edge 1 用 NPU `6`；云机 18 / 195 的 P 用 `0,1`、D 用 `2,3`。
    `npu-smi info` 确认空闲后再起，被占时改对应脚本的 `ASCEND_RT_VISIBLE_DEVICES`。
-4. **18 的 RoCE / 权重 / libucp**：见 §2 末尾的表；不对时先改这三项，否则 18 上的云会在握手
-   （605 s）后才报错，或启动时 `exit 3`。
+4. **18 的 RoCE / libucp**：见 §2 末尾的表；权重路径已按 `/home/extra/Qwen3.6-27B/` 写入。
 5. **缺 libucp 会伪装成网络问题**：最后只报 `[LWD][handshake] host link not ready`；脚本启动前预检，
    缺库直接 `exit 3`。
 6. **三份拓扑必须一致**：6 个进程日志里的 `[LWD][config] ... digest=<16 hex>` 要相同。

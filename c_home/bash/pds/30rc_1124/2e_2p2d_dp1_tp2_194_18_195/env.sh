@@ -25,8 +25,9 @@ export LWD_PYTHON="${LWD_PYTHON:-python3}"
 # v30_rc invokes the module entry point rather than the `vllm` script, so the
 # interpreter is explicit and independent of PATH.
 # The model directory is written literally in each launcher, exactly as in
-# v30_rc: both edges on 194 use /weight/Qwen3.6-27B/, the cloud hosts 18 and 195
-# use /home/weight/Qwen3.6-27B/. No override knob is added here.
+# v30_rc: both edges on 194 use /weight/Qwen3.6-27B/ and the cloud host 195 uses
+# /home/weight/Qwen3.6-27B/; 18 keeps its weights under /home/extra, so its two
+# launchers serve /home/extra/Qwen3.6-27B/. No override knob is added here.
 export PYTHONPATH="$CODEBASE_DIR/vllm-ascend:$CODEBASE_DIR/vllm${PYTHONPATH:+:$PYTHONPATH}"
 
 LWD_SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

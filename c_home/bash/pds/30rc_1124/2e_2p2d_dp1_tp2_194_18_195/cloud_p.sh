@@ -21,8 +21,8 @@ lwd_require_ucx_runtime
 
 # coord_port 8100 is the PD registration endpoint the proxy posts to; it lives in
 # the topology, not on this command line. ctrl_port 6100 / data_port 7200 too.
-# Model path follows 195 (/home/weight/...); 18 的权重路径未确认，不对就改这一行。
-lwd_run "$LWD_PYTHON" -m vllm.entrypoints.cli.main serve /home/weight/Qwen3.6-27B/ \
+# 18 的权重在 /home/extra 下（不是 /home/weight）。
+lwd_run "$LWD_PYTHON" -m vllm.entrypoints.cli.main serve /home/extra/Qwen3.6-27B/ \
   --host 0.0.0.0 \
   --port 8600 \
   --master-addr 76.76.26.18 --master-port 29525 \

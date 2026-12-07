@@ -20,8 +20,8 @@ export ASCEND_RT_VISIBLE_DEVICES=2,3
 lwd_require_ucx_runtime
 
 # coord_port 8101 pairs with the proxy's decode target and the topology entry.
-# Model path follows 195 (/home/weight/...); 18 的权重路径未确认，不对就改这一行。
-lwd_run "$LWD_PYTHON" -m vllm.entrypoints.cli.main serve /home/weight/Qwen3.6-27B/ \
+# 18 的权重在 /home/extra 下（不是 /home/weight）。
+lwd_run "$LWD_PYTHON" -m vllm.entrypoints.cli.main serve /home/extra/Qwen3.6-27B/ \
   --host 0.0.0.0 \
   --port 8601 \
   --master-addr 76.76.26.18 --master-port 29526 \
