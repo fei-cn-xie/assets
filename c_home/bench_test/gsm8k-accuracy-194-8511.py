@@ -18,6 +18,14 @@ How to run (either way gives the same run)
     the same time: they share one cloud, and queueing would only make the run
     slower without changing the score.
 
+Dataset
+    GSM8K, expected at /datasets/gsm8k. AISBench reads train.jsonl and test.jsonl
+    (ais_bench/benchmark/datasets/gsm8k.py:29-30); the two *_socratic.jsonl files
+    are fetched only for parity with the opencompass mirror and are unused.
+    When the files are missing the preflight prints the download commands: the
+    four files from the official GitHub repo first, the opencompass zip as the
+    fallback.
+
 Knobs (environment variables, all optional)
     LWD_ACC_HOST            76.76.26.194        edge host
     LWD_ACC_MODEL           qwen3.6             the edge's --served-model-name
@@ -31,9 +39,9 @@ Knobs (environment variables, all optional)
     LWD_ACC_MAX_OUT_LEN     2048                max_tokens per answer
     LWD_ACC_TEMPERATURE     0.01
     LWD_ACC_WORK_DIR        outputs/gsm8k-acc-194-8511/   results and logs, relative to CWD
-    LWD_ACC_DATASET_DIR     (unset)             absolute gsm8k directory; default is AISBench's own
-                                                lookup: <package root>/ais_bench/datasets/gsm8k
-                                                (or $AIS_BENCH_DATASETS_CACHE/ais_bench/datasets/gsm8k)
+    LWD_ACC_DATASET_ROOT    /datasets           dataset root; gsm8k is looked up at <root>/gsm8k,
+                                                then at <root> itself
+    LWD_ACC_DATASET_DIR     (unset)             exact gsm8k directory; skips the lookup
     LWD_ACC_WAIT_S          0                   poll the edge port for this long before giving up
     LWD_ACC_SKIP_PREFLIGHT  0                   1 = skip the dataset / endpoint checks
 
@@ -57,7 +65,17 @@ import time
 import urllib.error
 import urllib.request
 
-from mmengine.config import read_base
+try:
+    from mmengine.config import read_base
+except ImportError as exc:  # only reachable when this file is executed directly
+    if __name__ == "__main__":
+        raise SystemExit(
+            f"[acc] AISBench is not importable on this server ({exc}). Install it first:\n"
+            "    cd <benchmark checkout> && pip3 install -e ./ --use-pep517\n"
+            "    pip3 install -r requirements/api.txt      # service (API) backends\n"
+            "    ais_bench -h                              # must print the CLI help"
+        )
+    raise
 
 # --------------------------------------------------------------------- knobs
 EDGE_HOST = os.environ.get("LWD_ACC_HOST", "76.76.26.194")
@@ -72,7 +90,16 @@ if REQUEST_RATE.is_integer():
 MAX_OUT_LEN = int(os.environ.get("LWD_ACC_MAX_OUT_LEN", "2048"))
 TEMPERATURE = float(os.environ.get("LWD_ACC_TEMPERATURE", "0.01"))
 WORK_DIR = os.environ.get("LWD_ACC_WORK_DIR", "outputs/gsm8k-acc-194-8511/")
+DATASET_ROOT = os.environ.get("LWD_ACC_DATASET_ROOT", "/datasets")
 DATASET_DIR = os.environ.get("LWD_ACC_DATASET_DIR", "")
+
+# Official repo (default branch `master`, archived read-only). The opencompass zip
+# carries the same four files and stays as the fallback when GitHub is unreachable.
+GSM8K_FILES = ("train.jsonl", "test.jsonl", "train_socratic.jsonl", "test_socratic.jsonl")
+GSM8K_GITHUB_RAW = (
+    "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data"
+)
+GSM8K_OSS_ZIP = "http://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip"
 
 # --------------------------------------------- AISBench custom config
 # Read by mmengine when `ais_bench <this file>` loads it: models, datasets,
@@ -85,6 +112,44 @@ with read_base():
     from ais_bench.benchmark.configs.models.vllm_api.vllm_api_general_chat import (
         models as vllm_api_general_chat,
     )
+
+
+def _has_gsm8k(path):
+    """AISBench loads both splits (gsm8k.py:29-30), so both files must exist."""
+    return all(os.path.isfile(os.path.join(path, name)) for name in ("train.jsonl", "test.jsonl"))
+
+
+def _gsm8k_dir():
+    """Where the GSM8K files are, in priority order:
+
+    1. LWD_ACC_DATASET_DIR                              exact directory
+    2. $AIS_BENCH_DATASETS_CACHE/ais_bench/datasets/gsm8k   AISBench's own cache override
+    3. <LWD_ACC_DATASET_ROOT>/gsm8k, then <LWD_ACC_DATASET_ROOT>   default: /datasets
+    4. <ais_bench package root>/ais_bench/datasets/gsm8k    AISBench's own default
+
+    Returns the first candidate holding train.jsonl + test.jsonl; when none does,
+    the directory the download instructions create (<root>/gsm8k by default).
+    """
+    candidates = []
+    if DATASET_DIR:
+        candidates.append(DATASET_DIR)
+    cache = os.environ.get("AIS_BENCH_DATASETS_CACHE")
+    if cache:
+        candidates.append(os.path.join(cache, "ais_bench", "datasets", "gsm8k"))
+    candidates.append(os.path.join(DATASET_ROOT, "gsm8k"))
+    candidates.append(DATASET_ROOT)
+    try:
+        import ais_bench
+
+        package_root = os.path.dirname(os.path.dirname(os.path.abspath(ais_bench.__file__)))
+        candidates.append(os.path.join(package_root, "ais_bench", "datasets", "gsm8k"))
+    except ImportError:
+        pass
+    for path in candidates:
+        if _has_gsm8k(path):
+            return path
+    return candidates[0] if DATASET_DIR else os.path.join(DATASET_ROOT, "gsm8k")
+
 
 models = vllm_api_general_chat
 models[0]["abbr"] = EDGE_ABBR
@@ -100,8 +165,7 @@ RANGE_TAG = TEST_RANGE.strip("[]").replace(":", "_") if TEST_RANGE else "full"
 datasets[0]["abbr"] = f"gsm8k_4shot_cot_{RANGE_TAG}"
 if TEST_RANGE:
     datasets[0]["reader_cfg"]["test_range"] = TEST_RANGE
-if DATASET_DIR:
-    datasets[0]["path"] = DATASET_DIR
+datasets[0]["path"] = _gsm8k_dir()
 
 work_dir = WORK_DIR
 
@@ -110,23 +174,9 @@ work_dir = WORK_DIR
 # Only reached when the file is executed directly; mmengine imports it under
 # another module name, so this block is invisible to `ais_bench`.
 if __name__ == "__main__":
-    GSM8K_URL = "http://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip"
-
     def fail(message):
         print(f"[acc] {message}", file=sys.stderr)
         raise SystemExit(2)
-
-    def aisbench_root():
-        """Where AISBench resolves a relative dataset path from.
-
-        Mirrors ais_bench/benchmark/datasets/utils/datasets.py::get_data_path:
-        the directory that contains the `ais_bench` package, or
-        $AIS_BENCH_DATASETS_CACHE when that is set.
-        """
-        import ais_bench
-
-        package_root = os.path.dirname(os.path.dirname(os.path.abspath(ais_bench.__file__)))
-        return os.environ.get("AIS_BENCH_DATASETS_CACHE") or package_root
 
     def wait_for_port(host, port, wait_s):
         deadline = time.monotonic() + max(0, wait_s)
@@ -144,26 +194,25 @@ if __name__ == "__main__":
                 time.sleep(5)
 
     if os.environ.get("LWD_ACC_SKIP_PREFLIGHT", "0") != "1":
-        try:
-            root = aisbench_root()
-        except ImportError as exc:
+        gsm8k_dir = _gsm8k_dir()
+        if not _has_gsm8k(gsm8k_dir):
+            target = DATASET_DIR or os.path.join(DATASET_ROOT, "gsm8k")
             fail(
-                f"AISBench is not importable on this server ({exc}). Install it first:\n"
-                "    cd <benchmark checkout> && pip3 install -e ./ --use-pep517\n"
-                "    pip3 install -r requirements/api.txt      # service (API) backends\n"
-                "    ais_bench -h                              # must print the CLI help"
-            )
-        gsm8k_dir = DATASET_DIR or os.path.join(root, "ais_bench", "datasets", "gsm8k")
-        if not os.path.isfile(os.path.join(gsm8k_dir, "test.jsonl")):
-            fail(
-                f"GSM8K is not deployed: {gsm8k_dir}/test.jsonl is missing.\n"
-                "Download it into the AISBench datasets directory:\n"
-                f"    cd {os.path.join(root, 'ais_bench', 'datasets')}\n"
-                f"    wget {GSM8K_URL}\n"
+                f"GSM8K is not deployed: {gsm8k_dir} needs train.jsonl and test.jsonl.\n"
+                "Download it from GitHub (official repo, four files, about 11 MB):\n"
+                f"    mkdir -p {target} && cd {target}\n"
+                f"    for f in {' '.join(GSM8K_FILES)}; do\n"
+                f"        wget -O \"$f\" \"{GSM8K_GITHUB_RAW}/$f\""
+                f" || curl -fL -o \"$f\" \"{GSM8K_GITHUB_RAW}/$f\"\n"
+                "    done\n"
+                "    ls -l      # train.jsonl test.jsonl train_socratic.jsonl test_socratic.jsonl\n"
+                "If GitHub is unreachable, use the opencompass mirror (zip, same files):\n"
+                f"    cd {DATASET_ROOT}\n"
+                f"    wget {GSM8K_OSS_ZIP}\n"
                 "    unzip gsm8k.zip && rm gsm8k.zip\n"
-                "    ls gsm8k/   # test.jsonl test_socratic.jsonl train.jsonl train_socratic.jsonl\n"
                 "or point LWD_ACC_DATASET_DIR at an existing copy."
             )
+        print(f"[acc] dataset: {gsm8k_dir}")
 
         reachable, last_error = wait_for_port(
             EDGE_HOST, EDGE_PORT, int(os.environ.get("LWD_ACC_WAIT_S", "0"))
