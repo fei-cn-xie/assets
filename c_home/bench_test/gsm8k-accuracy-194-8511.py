@@ -18,6 +18,25 @@ How to run (either way gives the same run)
     the same time: they share one cloud, and queueing would only make the run
     slower without changing the score.
 
+Why this file has no `import` statement
+    AISBench loads a custom config with mmengine's `Config.fromfile`, which first
+    scans the file's AST (`Config._is_lazy_import`, mmengine 0.10.7
+    config.py:1659-1696). ONE `import` / `from ... import` of a non-builtin
+    module, one relative import, or ANY `with` statement switches it to
+    lazy-import parsing; there every imported name becomes a `LazyObject`
+    placeholder and calling it raises `RuntimeError` (utils.py:425-468). That is
+    what `os.environ.get(...)` hit when this file still used `import os` +
+    `with read_base():`. mmengine's eager path (config.py:915-925) also executes
+    the file in a namespace that has no `__name__`.
+
+    So this file deliberately:
+      * loads every module with `__import__("...")` -- no import statement,
+      * uses try/finally instead of `with`,
+      * tests `globals().get("__name__", "")` instead of `__name__`.
+    With those three rules mmengine takes the eager path and simply executes the
+    file as an ordinary Python module, so the knobs, the dataset lookup and the
+    runner below all work. Keep it that way when editing.
+
 Dataset
     GSM8K, expected at /datasets/gsm8k. AISBench reads train.jsonl and test.jsonl
     (ais_bench/benchmark/datasets/gsm8k.py:29-30); the two *_socratic.jsonl files
@@ -56,28 +75,9 @@ in thinking mode and 2048 tokens cut the answer off, raise LWD_ACC_MAX_OUT_LEN;
 a truncated answer scores as wrong.
 """
 
-import json
-import os
-import socket
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.request
-
-try:
-    from mmengine.config import read_base
-except ImportError as exc:  # only reachable when this file is executed directly
-    if __name__ == "__main__":
-        raise SystemExit(
-            f"[acc] AISBench is not importable on this server ({exc}). Install it first:\n"
-            "    cd <benchmark checkout> && pip3 install -e ./ --use-pep517\n"
-            "    pip3 install -r requirements/api.txt      # service (API) backends\n"
-            "    ais_bench -h                              # must print the CLI help"
-        )
-    raise
-
 # --------------------------------------------------------------------- knobs
+os = __import__("os")
+
 EDGE_HOST = os.environ.get("LWD_ACC_HOST", "76.76.26.194")
 EDGE_PORT = 8511
 EDGE_ABBR = "edge1-8511"
@@ -102,16 +102,30 @@ GSM8K_GITHUB_RAW = (
 GSM8K_OSS_ZIP = "http://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip"
 
 # --------------------------------------------- AISBench custom config
-# Read by mmengine when `ais_bench <this file>` loads it: models, datasets,
-# summarizer and work_dir are the four top-level names AISBench consumes.
-with read_base():
-    from ais_bench.benchmark.configs.summarizers.example import summarizer
-    from ais_bench.benchmark.configs.datasets.gsm8k.gsm8k_gen_4_shot_cot_chat_prompt import (
-        gsm8k_datasets as datasets,
-    )
-    from ais_bench.benchmark.configs.models.vllm_api.vllm_api_general_chat import (
-        models as vllm_api_general_chat,
-    )
+# models, datasets, summarizer and work_dir are the four top-level names
+# AISBench consumes; see the "Why this file has no import statement" note above
+# for why these three imports go through __import__().
+try:
+    summarizer = __import__(
+        "ais_bench.benchmark.configs.summarizers.example", fromlist=["summarizer"]
+    ).summarizer
+    datasets = __import__(
+        "ais_bench.benchmark.configs.datasets.gsm8k.gsm8k_gen_4_shot_cot_chat_prompt",
+        fromlist=["gsm8k_datasets"],
+    ).gsm8k_datasets
+    vllm_api_general_chat = __import__(
+        "ais_bench.benchmark.configs.models.vllm_api.vllm_api_general_chat",
+        fromlist=["models"],
+    ).models
+except ImportError as exc:  # only reachable when this file is executed directly
+    if globals().get("__name__", "") == "__main__":
+        raise SystemExit(
+            f"[acc] AISBench is not importable on this server ({exc}). Install it first:\n"
+            "    cd <benchmark checkout> && pip3 install -e ./ --use-pep517\n"
+            "    pip3 install -r requirements/api.txt      # service (API) backends\n"
+            "    ais_bench -h                              # must print the CLI help"
+        )
+    raise
 
 
 def _has_gsm8k(path):
@@ -139,8 +153,7 @@ def _gsm8k_dir():
     candidates.append(os.path.join(DATASET_ROOT, "gsm8k"))
     candidates.append(DATASET_ROOT)
     try:
-        import ais_bench
-
+        ais_bench = __import__("ais_bench")
         package_root = os.path.dirname(os.path.dirname(os.path.abspath(ais_bench.__file__)))
         candidates.append(os.path.join(package_root, "ais_bench", "datasets", "gsm8k"))
     except ImportError:
@@ -171,9 +184,17 @@ work_dir = WORK_DIR
 
 
 # -------------------------------------------------------------------- runner
-# Only reached when the file is executed directly; mmengine imports it under
-# another module name, so this block is invisible to `ais_bench`.
-if __name__ == "__main__":
+# Only reached when the file is executed directly; mmengine never sets
+# __name__ to "__main__" (its eager path has no __name__ at all).
+if globals().get("__name__", "") == "__main__":
+    json = __import__("json")
+    socket = __import__("socket")
+    subprocess = __import__("subprocess")
+    sys = __import__("sys")
+    time = __import__("time")
+    urllib_request = __import__("urllib.request", fromlist=["request"])
+    urllib_error = __import__("urllib.error", fromlist=["error"])
+
     def fail(message):
         print(f"[acc] {message}", file=sys.stderr)
         raise SystemExit(2)
@@ -182,9 +203,10 @@ if __name__ == "__main__":
         deadline = time.monotonic() + max(0, wait_s)
         last_error = ""
         while True:
+            connection = None
             try:
-                with socket.create_connection((host, port), timeout=3):
-                    return True, ""
+                connection = socket.create_connection((host, port), timeout=3)
+                return True, ""
             except OSError as exc:
                 last_error = repr(exc)
                 if time.monotonic() >= deadline:
@@ -192,6 +214,9 @@ if __name__ == "__main__":
                 print(f"[acc] {host}:{port} not up yet ({exc}); the edge may still be "
                       "loading (up to 605 s per LWD link)")
                 time.sleep(5)
+            finally:
+                if connection is not None:
+                    connection.close()
 
     if os.environ.get("LWD_ACC_SKIP_PREFLIGHT", "0") != "1":
         gsm8k_dir = _gsm8k_dir()
@@ -228,17 +253,21 @@ if __name__ == "__main__":
             )
         # Bypass http_proxy/HTTPS_PROXY on purpose: urllib would otherwise send
         # the request to the proxy and report the proxy's error, not the edge's.
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib_request.build_opener(urllib_request.ProxyHandler({}))
+        response = None
         try:
-            with opener.open(f"http://{EDGE_HOST}:{EDGE_PORT}/v1/models", timeout=10) as response:
-                served = json.loads(response.read().decode("utf-8"))
+            response = opener.open(f"http://{EDGE_HOST}:{EDGE_PORT}/v1/models", timeout=10)
+            served = json.loads(response.read().decode("utf-8"))
             ids = [item.get("id") for item in served.get("data", [])]
             print(f"[acc] endpoint ok; served models: {ids}")
             if MODEL not in ids:
                 print(f"[acc] WARNING: {MODEL!r} is not in the served list; "
                       "set LWD_ACC_MODEL to the edge's --served-model-name")
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except (urllib_error.URLError, OSError, ValueError) as exc:
             fail(f"GET /v1/models on {EDGE_HOST}:{EDGE_PORT} failed: {exc!r}")
+        finally:
+            if response is not None:
+                response.close()
 
     print(
         f"[acc] target={EDGE_HOST}:{EDGE_PORT} model={MODEL} dataset=gsm8k_4shot_cot "
