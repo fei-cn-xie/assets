@@ -23,7 +23,11 @@ Knobs (environment variables, all optional)
     LWD_ACC_MODEL           qwen3.6             the edge's --served-model-name
     LWD_ACC_TEST_RANGE      [0:300]             reader_cfg.test_range; empty = whole test split
     LWD_ACC_BATCH_SIZE      20                  max concurrent requests
-    LWD_ACC_REQUEST_RATE    1                   requests per second; 0 = send everything at once
+    LWD_ACC_REQUEST_RATE    1                   requests per second; decimals are fine (0.5 = one
+                                                request every 2 s, 0.2 = every 5 s); 0, or anything
+                                                below 0.001, means no pacing at all (everything is
+                                                sent at once, still bounded by batch_size).
+                                                AISBench validates it as a number in [0, 64000].
     LWD_ACC_MAX_OUT_LEN     2048                max_tokens per answer
     LWD_ACC_TEMPERATURE     0.01
     LWD_ACC_WORK_DIR        outputs/gsm8k-acc-194-8511/   results and logs, relative to CWD
