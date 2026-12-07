@@ -1,0 +1,140 @@
+# LWD edge/cloud PD topology for feat/pd-sep-lwd-v0.30.0: 2 edges, 2 prefill clouds, 2 decode clouds.
+#
+# Derived from ../2e_dp1_tp2_194_194_195 (2 edges on 194, one P and one D cloud on
+# 195) by adding a SECOND cloud host (76.76.26.18) that also runs one prefill and
+# one decode instance. Compared with that file:
+#
+#   ../2e_dp1_tp2_194_194_195     this directory
+#   ---------------------------   -------------------------------------------
+#   clouds_num: 2                 clouds_num: 4
+#   clouds: P(195), D(195)        clouds: P(18), D(18), P(195), D(195)
+#   instance_links: 4 pairs       instance_links: 8 pairs (full mesh)
+#
+# The two edges, the buffers, sidecar transport, the PD block and feature_ctrl
+# are unchanged.
+#
+# Why four cloud instances: PD requires the set of stage_roles to be exactly
+# {prefill, decode} (topology.py:444-445) and stage_role is a per-instance field
+# (topology.py:272). "Two P + two D" satisfies that; "one instance doing both"
+# does not exist.
+#
+# Ports repeat across the two cloud hosts on purpose (6100/7200/8100 for a
+# prefill DP, 6101/7201/8101 for a decode DP): port namespaces are per address
+# (topology.py:581-591), so 18 and 195 can use the same numbers. The PD proxy
+# tells them apart by cloud_id and URL.
+#
+# All three hosts must run this exact file: LwdTopology hashes it and every
+# process logs "[LWD][config] ... digest=<16 hex>"; differing digests mean stale copies.
+deployment:
+  mode: 0
+  scene: lwd_cluster
+  edges_num: 2
+  clouds_num: 4
+  data_plane_comm: host
+  data_plane_host:
+    # PD requires an explicit shared UP block; 256 MiB is the v30_rc value.
+    # Memory estimate (vllm_ascend .../host/lwd_host_channels.py:201-216):
+    #   links = 2 * endpoint connections, need = (links / 2) * 4 * (up + down)
+    # An edge process is the endpoint of 4 connections (one per cloud DP) and a
+    # cloud DP is the endpoint of 2 (one per edge), so an edge rank estimates
+    # 4 * 4 * (256 + 32) = 4608 MiB and a cloud rank 2304 MiB. 194 runs TWO edge
+    # processes, i.e. 9216 MiB of host data-plane memory in total; each is under
+    # the fixed 12 GiB per-rank budget.
+    up_buffer_size: 256
+    down_buffer_size: 32
+    # sidecar = one transport daemon per host, spawned by the first engine
+    # process on that host (ctl socket /tmp/lwd-host-comm-<uid>.sock, memfd +
+    # SPSC rings). 194 runs two edge processes, 18 and 195 two cloud processes
+    # each; on every host the first one spawns the daemon and the others attach.
+    deployment: sidecar
+  pd:
+    enabled: true
+    max_inflight_windows: 4
+    request_ttl_s: 1800.0
+feature_ctrl:
+  enable_early_recv: true
+edges:
+  - id: 0
+    dp:
+      # The edge never listens: no ctrl_port, no data_port, no coord_port.
+      - dp_idx: 0
+        addr: 76.76.26.194
+    coordination:
+      enabled: true
+      # The edge hands each request to the PD proxy listening on 76.76.26.195:8102.
+      pd_proxy_url: http://76.76.26.195:8102/v1/chat/completions
+      tenant_key_file: /vllm-workspace/lwd_tenant.key
+      consumer_id: edge-0
+  - id: 1
+    dp:
+      # Same address as edge 0 on purpose: in host comm there are no ranks and
+      # an edge owns no port, so the instance identity is the id, not the address.
+      - dp_idx: 0
+        addr: 76.76.26.194
+    coordination:
+      enabled: true
+      pd_proxy_url: http://76.76.26.195:8102/v1/chat/completions
+      # Same path and same key as edge 0. The cloud's KV pool is not partitioned
+      # per edge: two edges hit each other's cached prefix exactly when their
+      # block-hash chains match, i.e. same tenant key + same hash block size
+      # (+ same processor fingerprint for multimodal).
+      tenant_key_file: /vllm-workspace/lwd_tenant.key
+      consumer_id: edge-1
+clouds:
+  # ---- cloud host 1: 76.76.26.18 -------------------------------------------
+  - id: 0
+    stage_role: prefill
+    dp:
+      # ctrl_port = control plane, data_port = UCX listener,
+      # coord_port = PD registration HTTP endpoint the proxy posts to.
+      - dp_idx: 0
+        addr: 76.76.26.18
+        ctrl_port: 6100
+        data_port: 7200
+        coord_port: 8100
+    coordination:
+      enabled: true
+  - id: 1
+    stage_role: decode
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.18
+        ctrl_port: 6101
+        data_port: 7201
+        coord_port: 8101
+    coordination:
+      enabled: true
+  # ---- cloud host 2: 76.76.26.195 ------------------------------------------
+  - id: 2
+    stage_role: prefill
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.195
+        ctrl_port: 6100
+        data_port: 7200
+        coord_port: 8100
+    coordination:
+      enabled: true
+  - id: 3
+    stage_role: decode
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.195
+        ctrl_port: 6101
+        data_port: 7201
+        coord_port: 8101
+    coordination:
+      enabled: true
+# lwd_cluster requires a full mesh: both edges reach all four cloud DPs, so each
+# edge has 4 connections (8 UHC1 links: UP + DOWN per DP) and each cloud DP
+# serves 2 connections. The cloud derives its expected_edge_ids allowlist from
+# these links.
+instance_links:
+  - {edge: 0, cloud: 0}
+  - {edge: 0, cloud: 1}
+  - {edge: 0, cloud: 2}
+  - {edge: 0, cloud: 3}
+  - {edge: 1, cloud: 0}
+  - {edge: 1, cloud: 1}
+  - {edge: 1, cloud: 2}
+  - {edge: 1, cloud: 3}
