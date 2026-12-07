@@ -3,7 +3,7 @@
 # feat/pd-sep-lwd-v0.30.0:
 #
 #   edge 0  76.76.26.194  NPU 4  -> API 8510
-#   edge 1  76.76.26.17   NPU 0  -> API 8511
+#   edge 1  76.76.26.17   NPU 0  -> API 8510 (same ports as edge 0: different host)
 #   cloud 0 prefill 76.76.26.195 NPU 0,1 -> API 8600
 #   cloud 1 decode  76.76.26.195 NPU 2,3 -> API 8601
 #   proxy   76.76.26.195:8102

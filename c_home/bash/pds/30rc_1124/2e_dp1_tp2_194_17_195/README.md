@@ -28,11 +28,13 @@ PD 要求**恰好一个 prefill 云和一个 decode 云**（`vllm/config/lwd/top
 | 角色 | 机器 | NPU | 入口端口 | master | 模型路径 | libucp 目录 |
 | --- | --- | --- | --- | --- | --- | --- |
 | edge 0（instance 0） | `76.76.26.194` | `4` | `8510` | `29527` | `/weight/Qwen3.6-27B/` | `/vllm-workspace/ucx/lib` |
-| edge 1（instance 1） | `76.76.26.17` | `0` | `8511` | `29528` | `/home/weight/Qwen3.6-27B/` | `/home/extra/ucx/lib` |
+| edge 1（instance 1） | `76.76.26.17` | `0` | `8510` | `29527` | `/home/weight/Qwen3.6-27B/` | `/home/extra/ucx/lib` |
 | cloud 0 / prefill | `76.76.26.195` | `0,1` | `8600` | `29525` | `/home/weight/Qwen3.6-27B/` | `/vllm-workspace/ucx/lib` |
 | cloud 1 / decode | `76.76.26.195` | `2,3` | `8601` | `29526` | `/home/weight/Qwen3.6-27B/` | `/vllm-workspace/ucx/lib` |
 | PD proxy | `76.76.26.195` | — | `8102` | — | — | — |
 
+- **两条边的入口端口与 master 端口相同**（`8510` / `29527`）：它们在**不同主机**上，端口命名空间
+  独立，不会冲突。两条边放同一台机器时必须错开，见 [../2e_dp1_tp2_194_194_195](../2e_dp1_tp2_194_194_195/README.md)。
 - **模型路径逐机不同**是沿用 `v30_rc` / `../lwd_dp2_tp4_17_231` 的原始布局（194 用 `/weight/...`，
   195 与 17 用 `/home/weight/...`），不是笔误，脚本里按字面写死。
 - 拓扑内端口（与 `../sidecar` 相同）：P `ctrl_port 6100` / `data_port 7200` / `coord_port 8100`；
@@ -70,7 +72,7 @@ PD 要求**恰好一个 prefill 云和一个 decode 云**（`vllm/config/lwd/top
 | `pd_host_topology.yaml` | LWD 拓扑（2 边 + 2 云实例）；**三台机器必须用同一份** |
 | `env.sh` | 公共环境：v30_rc 的运行时变量（HCCL/UCX/日志/libucp 路径）、`--dry-run`、libucp 预检 |
 | `edge.sh` | 边 0（194，NPU 4，API 8510，instance 0） |
-| `edge1.sh` | 边 1（17，NPU 0，API 8511，instance 1） |
+| `edge1.sh` | 边 1（17，NPU 0，API 8510，instance 1） |
 | `cloud_p.sh` | 云 P（195，NPU 0,1），Mooncake producer |
 | `cloud_d.sh` | 云 D（195，NPU 2,3），Mooncake consumer + `FULL_DECODE_ONLY` + 显式 capture sizes |
 | `start_proxy.sh` | LWD PD proxy（`python3 -m vllm.v1.lwd_control.pd.proxy`，**不是**集中式那个 LB proxy） |
@@ -103,7 +105,7 @@ curl -s http://76.76.26.194:8510/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"qwen3.6","messages":[{"role":"user","content":"你好"}],"max_tokens":32}'
 
-curl -s http://76.76.26.17:8511/v1/chat/completions \
+curl -s http://76.76.26.17:8510/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"qwen3.6","messages":[{"role":"user","content":"你好"}],"max_tokens":32}'
 ```
@@ -117,7 +119,7 @@ curl -s http://76.76.26.17:8511/v1/chat/completions \
 | --- | --- | --- |
 | 配置合法 | `python3 check_configs.py` | **PASS**（topology / proxy / launch parity）；host 内存估算 2304 MiB/rank（预算 12288） |
 | 脚本语法 | `bash -n` × 6（Git Bash） | 全通过 |
-| 入口可用 | 5 个入口 `--dry-run` | 全通过；解析出的 argv 与 `../sidecar` 同构，仅边 1 的主机/端口/instance_id/模型路径不同 |
+| 入口可用 | 5 个入口 `--dry-run` | 全通过；解析出的 argv 与 `../sidecar` 同构，仅边 1 的主机 / instance_id / 模型路径 / UCX 目录不同（端口与边 0 相同） |
 | 四启动器 knob 一致 | 从 `--dry-run` 的 JSON 逐项比对 | `--max-model-len 65536` / `--max-num-seqs 128` / `--max-num-batched-tokens 8192` / `--gpu-memory-utilization 0.95` 四者全等；边 TP=1、云 TP=2；MTP 只在云侧 |
 | 边 1 的 UCX 目录生效 | `--dry-run` 环境快照 | `LWD_UCX_LIB_DIR=/home/extra/ucx/lib`（覆盖了 `env.sh` 的 `/vllm-workspace/ucx/lib`） |
 | 行尾 | 读文件统计 CR | `.sh` / `.yaml` / `.json` / `.gitattributes` 均为 LF；`check_configs.py` 与 `../sidecar` 逐字节相同 |
