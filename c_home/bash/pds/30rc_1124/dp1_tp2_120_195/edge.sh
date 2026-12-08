@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Edge A (76.76.26.120, NPU 0) — edge instance 0 of 1.
+# Edge A (76.76.26.120, NPU 4) — edge instance 0 of 1.
 # Copied from ../sidecar/edge.sh (the curl-verified 194/195 deployment). Only
-# the edge host changed: its address (76.76.26.194 -> 76.76.26.120), its NPU
-# (4 -> 0) and its RoCE pair (exported below). Flags, ports, master-port and
-# the model path layout are unchanged; 120 keeps the weights at
-# /weight/Qwen3.6-27B/, the same location 194 used.
+# the edge host changed: its address (76.76.26.194 -> 76.76.26.120) and its
+# RoCE pair (exported below). The NPU stays 4, which is also the card the
+# 16-120 deployment used on this host (device_id 4 in its rank table). Flags,
+# ports, master-port and the model path layout are unchanged; 120 keeps the
+# weights at /weight/Qwen3.6-27B/, the same location 194 used.
 #
 # Start this LAST: the edge is the only side that blocks waiting for its links
 # (605s per IO, up to 4 IOs on a 1-edge/2-cloud topology).
@@ -17,13 +18,22 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # not export them and keep the env.sh default, which is what 195 uses.
 export UCX_NET_DEVICES="${UCX_NET_DEVICES:-rocep131s0f0,enp131s0f0}"
 export UCX_IB_GID_INDEX="${UCX_IB_GID_INDEX:-0}"
+# No rank table in this deployment (see README §7): on the host data plane the
+# edge is its own 1-rank torch world, there is no cross-host HCCL domain. The
+# 16-120 deployment did share one (world_size=3) and exported RANK_TABLE_FILE
+# for it; if that value is still in the environment, HCCL would build process
+# groups from the old 120+16 table. Drop it, and say so when it was set.
+if [[ -n ${RANK_TABLE_FILE:-} ]]; then
+  printf '[LWD][preflight] note: unsetting RANK_TABLE_FILE=%s (no cross-host HCCL world here)\n' "$RANK_TABLE_FILE" >&2
+  unset RANK_TABLE_FILE
+fi
 # shellcheck source=env.sh
 source "$SCRIPT_DIR/env.sh"
 lwd_runtime_env
 
 export VLLM_HOST_IP=76.76.26.120
 export MASTER_ADDR=76.76.26.120
-export ASCEND_RT_VISIBLE_DEVICES=0
+export ASCEND_RT_VISIBLE_DEVICES=4
 
 lwd_require_ucx_runtime
 
