@@ -23,7 +23,7 @@
 | 视频 | https://www.youtube.com/watch?v=Yv9nW0Qyjys&t=2713s | UCX 相关视频 |
 | 奠基论文 | https://doi.org/10.1109/HOTI.2015.7312665 | Shamis et al., "UCX: An Open Source Framework for HPC Network APIs and Beyond", HOTI 2015 |
 
-更多论文、教程与搜索关键词见第 10 章。
+更多论文、教程与搜索关键词见第 11 章。
 
 ## 目录
 
@@ -35,8 +35,9 @@
 - [6. 完整示例：从输入到输出逐步推演](#6-完整示例从输入到输出逐步推演)
 - [7. 性能瓶颈与优化方法](#7-性能瓶颈与优化方法)
 - [8. 与相近技术的对比](#8-与相近技术的对比)
-- [9. 生产环境常见问题](#9-生产环境常见问题)
-- [10. 推荐学习资料关键词](#10-推荐学习资料关键词)
+- [9. UCX 在 vLLM 与 vllm-ascend 中的应用](#9-ucx-在-vllm-与-vllm-ascend-中的应用)
+- [10. 生产环境常见问题](#10-生产环境常见问题)
+- [11. 推荐学习资料关键词](#11-推荐学习资料关键词)
 - [附录 A. 术语速查](#附录-a-术语速查)
 
 ---
@@ -285,6 +286,7 @@ UCX 的官方设计文档列出了这些原则：
 | **Ray** | Ray Direct Transport 使用的 NIXL 默认选择 UCX 后端 |
 | **NVSHMEM** | 可选传输（`NVSHMEM_UCX_SUPPORT=1`） |
 | **SparkUCX / OSSS-UCX / ADIOS2 SST** | 分别把 UCX 用于 Spark shuffle、OpenSHMEM、并行 I/O |
+| **vLLM / vllm-ascend** | LWD 边云数据面直接绑定 libucp；KV 传输经 NIXL 默认用 UCX 后端（详见第 9 章） |
 
 > **例子**：运行 `mpirun -np 2 -mca pml ucx ./app`（Open MPI）或 `mpirun -np 2 ./app`（MPICH `ch4:ucx`）时，你的 MPI 程序底下就是 UCX 在工作；设置 `UCX_LOG_LEVEL=info` 就能看到 UCX 打印的传输选择日志。
 
@@ -1826,9 +1828,355 @@ flowchart TB
 
 > **例子**：自研分布式框架的通信层，要同时跑在 IB 集群、以太网集群和带 GPU 的机器上 → 选 UCX；只跑在 AWS EFA 上 → libfabric 更直接；只做单机多卡训练 → NCCL。
 
-## 9. 生产环境常见问题
+## 9. UCX 在 vLLM 与 vllm-ascend 中的应用
 
-### 9.1 环境与部署
+> 本章以工作区里的 vllm（分支 `feat/pd-sep-lwd-v0.30.0`）和 vllm-ascend 为例，说明 UCX 在一个真实推理系统里用在哪、为什么用、怎么用。事实来源是两仓源码、`vllm/docs/design/lwd_host_data_plane.md` 与 `lwd_pd_host.md`、`assets` 下的部署脚本，以及 `assets/vllm-ascend/smc_ucx分支-边云数据面传输层改造解析.md`（该文分析的是更早的 smc/ucx 分支，本章称它为"上一代"）。
+
+### 9.1 背景：LWD 边云协同推理
+
+**LWD（Layerwise Disaggregated）** 把一次推理拆到两类进程里：
+
+- **边端（LwdEdge）**：薄壳，只做 embedding、unembed 和视觉塔；
+- **云端（LwdCloud）**：全部 transformer 层和采样。
+
+两端之间只有两条线：
+
+| 平面 | 传什么 | 走什么 |
+|---|---|---|
+| 控制面 | 调度元数据（请求通知、hint、注册） | ZMQ ROUTER/DEALER，`vllm/v1/lwd_control` |
+| 数据面 | 张量。UP（边→云）：一个 prefill batch 的 prompt embeddings，可带 mrope 位置 aux 帧；DOWN（云→边）：一个云端 step 的 final hidden states、top-k 和 accepted counts | `data_plane_comm: device` 时是 HCCL P2P；`host` 时是 UCX |
+
+> **例子**：边端 host `76.76.26.194`、云端 host `76.76.26.195`，UP 块 256 MiB、DOWN 块 32 MiB。边端算完 embedding 后把 hidden states 经 UCX 发给云端，云端 prefill 完把结果经 UCX 发回，边端出 token。
+
+### 9.2 为什么要换掉 HCCL：三个痛点
+
+上一代的分析文档记录了改造前的形态：跨机张量直接用 HCCL —— 用 `dist.new_group` 把边卡和云卡组成一个跨机通信域，UP 通道用 `dist.isend` / `dist.irecv` 传 hidden states。三个痛点：
+
+1. **绑定太死**：发一个张量必须先建跨机 HCCL 通信域，建域要 warmup、要求全量集合通信参与，链路与 HCCL 深度耦合，没有更换传输方案的接口。
+2. **共享"户口"导致单点故障**：边云共用一套 rank 编号和 rendezvous，任意一侧重启，另一侧会卡死在 `init_process_group` 的 store barrier。
+3. **拉远场景性能受限**：真实边云可能跨 500 公里、RTT 数毫秒，HCCL 不是为这类链路设计的。
+
+> **例子**：痛点 2 的现象是"重启云端后，边端进程卡在启动阶段"。改成 host 数据面后，边云是两个独立的 torch world，没有跨世界的 barrier（见 9.4）。
+
+### 9.3 为什么主攻 UCX：好处与代价
+
+上一代分支先做了"可插拔数据面"，四种传输族可以切换：
+
+| 传输族 | 本质 | 适合场景 |
+|---|---|---|
+| `smc` | Linux AF_SMC 套接字（SMC-R），让 TCP 语义的程序自动走 RoCE | 同城 / 低 RTT（上一代默认） |
+| `tcp` | 普通 TCP | 排障对照、兜底 |
+| `verbs` | 直接调 libibverbs 的 RC SEND，自管 QP、块池、WQE | 拉远高 RTT |
+| `ucx` | 调 UCX 的 UCP tag 收发，seqno 编码进 tag，大帧自动走 rendezvous | 上一代的"当前主攻"；当前分支的唯一实现 |
+
+**SMC 为什么不适合拉远**：SMC-R 受 RMBE 逐块确认窗口限制，实测 500 km / 5 ms RTT 下上限约 0.8 Gbps；同一链路上 verbs 的 `ib_send_bw` 约 9.4 Gbps。
+
+**UCX 带来的好处**（都能在源码或设计文档里找到对应）：
+
+1. **一套 API 适配多种网卡**：`UCX_TLS` 决定走 `rc_verbs`（hns）、`rc_mlx5`（mlx5）还是 `tcp` 兜底；裸 verbs 则要把 QP、重传、注册全写一遍。
+2. **tag 匹配适合"多通道复用一条链路"**：LWD 把 seqno 直接当 UCP tag，接收侧预挂 wildcard 接收，一条 UCP 端点上跑多个通道。HCCL P2P 没有 tag，所以 device 数据面要自己维护 seqno 重排序缓冲。
+3. **eager / rendezvous 自动切换**：小帧 inline，大帧零拷贝（RDMA READ / WRITE），不用自己写两套路径。
+4. **注册缓存**：块池里的块第一次用时由 UCX rcache 注册并缓存，之后复用不再注册；长生命周期的块池正好吃到这个缓存。
+5. **链路自愈能力**：keepalive（需 `UCP_ERR_HANDLING_MODE_PEER`）、断链自动重连、对端重启检测（session 指纹）都由核心库提供。
+6. **去掉帧头和软件 CRC**：长度由 UCP 完成事件给出，tag 是 API 参数；RoCE 的 FCS/ICRC 加 RC 重传已经端到端覆盖，软件 CRC 只能诊断库自己的 staging 拷贝。
+7. **设备无关**：传输核心不 import torch，GPU / CPU 边侧可以复用同一套核心，NPU 侧只做 D2H / H2D 与装配。
+
+**代价与局限**：
+
+- 上一代分支里 UCX 形态**不支持 NDR**（NPU 设备内存直连），启动时直接报错并提示改用 verbs。
+- 依赖外部 libucp（目标 UCX 1.22）：缺库时引擎会在 605 秒握手超时后才失败，所以部署脚本加了启动预检。
+- 当前分支**没有对端重启恢复**：`on_peer_restart` 未接、seqno 不重置，对端重启意味着整套部署重启。
+- 当前分支文档里**没有 UCX 相对 SMC / verbs 的性能对比数字**。上面的 0.8 / 9.4 Gbps 是 SMC-R 与 verbs 的对比，不能算作 UCX 的收益。
+
+> **例子**：好处 4 的体现 —— `LwdUcxBlock` 就是一段 `bytearray`，源码注释写明"UCP rcache 在首次使用时注册并缓存"；块池在链路建立时一次性分配、跨链路复用，不会反复注册。
+
+> **例子**：好处 5 的体现 —— 端点以 `UCP_ERR_HANDLING_MODE_PEER` 创建，因为 UCX 只在这个模式下检查心跳。代码注释里的真机观察是：NONE 模式下云端重启后，旧端点会在在途 send 上挂约 60 秒。
+
+### 9.4 网络拓扑：使用前后的变化
+
+变化分三层。
+
+**第一层：数据面从"共享 HCCL world"变成"两个独立 world + host RoCE"**
+
+| 方面 | `device`（默认，改造前） | `host`（改造后） |
+|---|---|---|
+| 数据路径 | 一个 HCCL world 内的 P2P | UCX / UHC1 over RoCE |
+| rank 模型 | 拓扑给出的全局 rank | 没有 rank，端点由身份推导 |
+| 建组 | `initialize_model_parallel` 从拓扑建组 | 跳过，各实例建原生 TP/DP 组 |
+| 云侧监听 | 隐含在 HCCL world 里 | 每个 cloud DP 一个 `data_port` |
+| 尺寸约束 | HCCL P2P 要求两端 buffer 匹配 | 块大小来自拓扑，握手时逐链路校验 |
+| 无设备机器 | 只能 NPU | 边 / 云 host 进程可以没有 NPU |
+
+**第二层：host 数据面内部，从"四族可插拔 + 帧协议"变成"单一 UCX + UHC1"**
+
+| 方面 | 上一代（smc/ucx 分支） | 当前分支 |
+|---|---|---|
+| 传输 | `smc` / `tcp` / `verbs` / `ucx` 可切换 | 只有 UCX |
+| 端口 | smc/tcp 用 `port_base`、`port_base+1`；verbs/ucx 用 `port_base+2`、`port_base+3` 做数据面，另开小 TCP 握手 | 一个 `data_port`：先 TCP 握手，再在同一对进程间走 UCP |
+| 帧格式 | LWD2：magic + seqno + 长度 + aux 长度 + CRC（36 字节头） | UHC1：无帧头、无软件 CRC，seqno 就是 UCP tag |
+| 配置 | 环境变量 `VLLM_ASCEND_LWD_*` | 只有拓扑 YAML |
+
+**第三层：进程拓扑，in_process 与 sidecar**
+
+```mermaid
+flowchart TB
+    subgraph H1["一台主机"]
+        direction TB
+        subgraph IP["in_process（默认）"]
+            E1["engine 进程<br/>内含 LwdUcxChannel 与 LwdUcxListener"]
+        end
+        subgraph SC["sidecar"]
+            E2["engine 进程"] <-->|"ctl unix socket + memfd 共享内存<br/>SPSC 命令环 / 完成环 + pipe 唤醒"| D["ucx_daemon 进程<br/>持有全部 channel 与 listener"]
+        end
+    end
+```
+
+> **例子**：两种模式在线路上都是 UHC1，对端分辨不出来；但一条链路两端必须用同一种模式，混用会在启动时直接报错。sidecar 的好处是 listener 和所有 UCX 资源集中在一个进程里；代价是需要 `memfd_create` 和可写的 `/tmp`，并且多一跳共享内存。
+
+**当前部署的实际拓扑**（`assets/c_home/bash/pds/30rc_1124/` 下各目录）：
+
+| 项 | 值 |
+|---|---|
+| 边端 host | `76.76.26.194`、`76.76.26.120`、`17` |
+| 云端 host | `76.76.26.195`（P + D）、`18`、`231` |
+| 边端网卡 | `rocep67s0f0:1`（IB 设备）+ `enp67s0f0np0`（对应 netdev）；120 用 `rocep131s0f0` |
+| GID 索引 | 195 用 5，120 用 0（各自的本地配置） |
+| 端口 | 控制面 6100 / 6101；UCX `data_port` 7200 / 7201；PD 协调 8100 / 8101；Mooncake KV 14579 / 14580 |
+| 块大小 | UP 256 MiB、DOWN 32 MiB |
+| 链路数 | 每条 DP 连接 2 条 UHC1 链路（UP、DOWN）；1 边 × 2 云时边端有 4 个 IO |
+
+```mermaid
+flowchart LR
+    subgraph E["边端 76.76.26.194（独立 torch world，TP=1）"]
+        EU["endpoint rank<br/>dp_rank=0, tp_rank=0"]
+    end
+    subgraph C["云端 76.76.26.195（独立 torch world，可 TP>1）"]
+        CL["LwdUcxListener<br/>data_port 7200"]
+        CU["endpoint rank<br/>dp_rank=0, tp_rank=0"]
+    end
+    EU -- "UP：connect + send（seqno = tag）" --> CL
+    CL --> CU
+    CU -- "DOWN：共享 listener" --> CL
+    CL -- "recv" --> EU
+```
+
+> **例子**：边端从不监听（拓扑里没有 `data_port`），两条链路都由边端主动连出；云端每个 DP 只建一个 listener，用握手 token 把进来的连接路由到对应 channel。所以多边共享一个云 DP、一边连多云，都是同一套结构。
+
+### 9.5 整体架构
+
+```mermaid
+flowchart TB
+    subgraph APP["LWD 引擎层"]
+        EW["边端 worker<br/>embedding → UP 发送"]
+        CW["云端 worker<br/>prefill → DOWN 发送"]
+    end
+
+    subgraph NPU["NPU 装配层 vllm_ascend/distributed/lwd_data_plane/host"]
+        Q["LwdHostTransferQueue<br/>只换执行层，顺序由 wire tag 保证"]
+        IO["LwdNpuUcxChannelIo<br/>D2H / H2D、发送线程、future 绑定"]
+        BP["ucx_block_policy<br/>块大小推导与 12 GiB 预算"]
+        CH["lwd_host_channels<br/>listener、token、角色、warmup"]
+    end
+
+    subgraph CORE["设备无关传输核心 vllm/v1/lwd_comm/data_comm（不 import torch）"]
+        PORT["ucx_port<br/>embedded / daemon 双模式"]
+        CHAN["ucx_channel<br/>UHC1：握手、tag 收发、重连"]
+        LINK["ucx_link<br/>UCP 端点生命周期、keepalive"]
+        POOL["ucx_pool<br/>预注册块池"]
+        UCP["ucx_ucp<br/>libucp ctypes 绑定"]
+        DAEMON["ucx_daemon + ucx_shm<br/>sidecar 守护进程与共享内存环"]
+    end
+
+    LIB["libucp.so.0（UCX 1.22）"]
+    NIC["RoCE 网卡（rc_verbs / rc_mlx5 / tcp 兜底）"]
+
+    EW --> Q
+    CW --> Q
+    Q --> IO
+    BP --> CH
+    CH --> PORT
+    IO --> PORT
+    PORT --> CHAN
+    CHAN --> LINK
+    CHAN --> POOL
+    LINK --> UCP
+    UCP --> LIB
+    LIB --> NIC
+    PORT -.-> DAEMON
+```
+
+| 层 | 位置 | 职责 | 关键点 |
+|---|---|---|---|
+| 引擎 | `vllm/v1/lwd_control/**` | 决定"什么时候发哪一帧" | 只发调度元数据，张量一律走数据面 |
+| NPU 装配 | `vllm_ascend/.../lwd_data_plane/host/` | D2H / H2D、每请求 pinned 缓冲、解扰、`LwdTransferFuture` | 只通过 `LwdUcxTransportPort` 接口面对传输，embedded 与 daemon 可互换 |
+| 传输核心 | `vllm/v1/lwd_comm/data_comm/` | UHC1 协议、tag 收发、块池、握手、重连 | 不依赖 torch / NPU |
+| 绑定 | `ucx_ucp.py` | `ctypes.CDLL("libucp.so.0")`，绑定二十多个 UCP 函数 | 只用 `memh_pack` 系列、`_nbx` 系列、`ucp_worker_query` |
+
+核心实际调用的 UCP 接口：`ucp_config_read` / `modify` / `release`、`ucp_init_version`、`ucp_worker_create` / `query` / `progress` / `destroy`、`ucp_ep_create` / `close_nbx`、`ucp_tag_send_nbx`、`ucp_tag_recv_nbx`、`ucp_request_free` / `cancel`。RMA 一组（`ucp_mem_map`、`ucp_memh_pack`、`ucp_ep_rkey_unpack`、`ucp_put_nbx` 等）只在 put 大帧路径开启时用，LWD 里关闭。
+
+绑定层的注释称，`ucp_mem_pack` / `ucp_mem_destroy` 和 `_nb` 系列（含 `ucp_worker_get_address`）在 1.22 之前已被上游移除，所以只用新接口。按工作区的 UCX 源码树（1.25.0 开发版）核对：`ucp_mem_pack` / `ucp_mem_destroy` 确实已不存在，但 `ucp_tag_send_nb` 和 `ucp_worker_get_address` 仍有定义（`tag_send.c`、`ucp_worker.c`）。两者不一致，以实际链接的 libucp 为准。
+
+**tag 与接收**：
+
+- tag = seqno；无 seqno 的帧用 `1 << 60`；范围 `[0, 2^61)`，高位留给 put 路径的 doorbell / ACK。
+- 接收侧在块池上预挂 masked 接收（put 关闭时 mask = 0，即通配）；同一个 tag 可以预挂多次，每次到达消耗一个。
+- 先于预投到达的帧按 tag 停进 early 存储（FIFO，上限 4096），预投时再兑现。
+- 接收侧仍经内部块中转一次：`recv` 交付 bytes，`recv_into` 拷进调用方缓冲。
+
+> **例子**：这就是第 3.5 节讲的 expected / unexpected 两条队列，vLLM 把它做成了"队列式预挂 + early 停放"。
+
+### 9.6 时序
+
+**启动与握手**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as 云端 endpoint 进程
+    participant L as LwdUcxListener（data_port）
+    participant E as 边端 endpoint 进程
+
+    Note over C: 云端先启动，不等待边端
+    C->>L: 绑定 data_port，注册各 channel 的 token，开始 accept
+    E->>E: ucp_worker_query 取自己的 worker address
+    E->>L: TCP 连接 + UHC1 握手头（magic, max_msg, session, token, n_slots, put_thresh）+ worker address
+    L->>L: 按 token 路由到对应 channel，校验块大小
+    L->>E: 云端自己的握手头 + worker address，关闭 TCP
+    E->>E: ucp_ep_create(peer_addr)，wireup
+    Note over E: wait_ready（握手超时 600 s + 5 s）
+    Note over E,C: 数据面就绪；控制面 ZMQ 握手独立进行
+```
+
+要点：
+
+- 控制面握手（ZMQ 的 `LwdLinkHello` / `LwdLinkAccept`）与数据面建链**相互独立**；数据面端点不通过控制面交换，两端读同一份拓扑。
+- 握手 token = `blake2b-8("edge_id:cloud_id:dp_idx:channel:1")`，身份不对的连接会被 listener 的 token 路由拒绝。
+- 预热不对称：云端先起、只报 listener bound，异步接纳边端；只有边端对每条本地链路 `wait_ready`。
+- 启动期 fail-fast：拓扑校验、缺 `data_port`、帧大于块、内存预算超限、握手超时。
+
+**一次请求（P/D 分离场景）**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant F as 边端 frontend
+    participant E as 边端 engine
+    participant X as PD Proxy
+    participant P as 云端 P
+    participant D as 云端 D
+
+    F->>E: 原始请求
+    E->>X: 不可变信封（不含原始 prompt）
+    X->>P: 注册，指定 target_dp
+    P->>P: 预留并 pin 前缀快照 H
+    P->>E: BIND（connection, H, P_end, I, R）
+    E->>P: 认领同一快照，UP 上传 H 至 P_end 区间
+    P-->>X: Mooncake 导出元数据
+    X->>D: 注册同一信封 + handoff + target_dp
+    D->>E: BIND（标识 P 的绑定 / 导出）
+    par 导入 KV
+        P-->>D: Mooncake 传输 KV cache
+    and 上传 tail
+        E->>D: 独立 tail（R 至 N 区间）
+    end
+    D->>D: 接纳 tail 与已有 decode
+    D->>E: 物理帧 + 已提交 token 区间 + digest
+    E->>F: 校验后的 token IDs
+```
+
+其中走 UCX 的是三段：边 → P 的 `[H, P_end)`、边 → D 的 tail、D → 边的 DOWN 帧；P → D 的 KV cache 走 Mooncake。
+
+**一帧 UP 帧在传输层的时序**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant ES as 边端发送线程
+    participant POOL as 发送块池
+    participant CH as LwdUcxChannel
+    participant IO as 云端 IO 线程
+    participant NPU as 云端 NPU
+
+    ES->>POOL: acquire_staging()
+    ES->>POOL: 一次 D2H 拷贝写入块
+    ES->>CH: send(tag = seqno, addr, len)
+    CH->>CH: ucp_tag_send_nbx（eager 或 rendezvous 由 UCX 选）
+    CH->>IO: 预挂的接收完成（IO 线程回调）
+    IO->>NPU: 异步 H2D → 解扰 → 记录 NPU event
+    IO->>POOL: 归还接收块
+    Note over ES,CH: 发送完成回调 → 归还发送块；池深度 = 在途上限 = 反压
+```
+
+> **例子**：rendezvous 下 UCX 会持有源缓冲直到对端落地，所以 vLLM 给 `send` 传了 `ref=stg` 保活，发送完成回调里才 `release_staging`。这与第 6.5 节"发送完成前不能动缓冲区"是同一条规则。
+
+### 9.7 关键配置与部署要点
+
+**拓扑 YAML（唯一配置来源，没有环境变量覆盖）**
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `deployment.data_plane_comm` | `device` | `host` 选用 UCX / UHC1 |
+| `deployment.data_plane_host.up_buffer_size` | 省略则按模型推导，32 MiB 向上对齐、128 MiB 下限 | UP 块大小（MiB）；PD 场景必须显式给出（示例用 256） |
+| `…down_buffer_size` | `32` | DOWN 块大小（MiB） |
+| `…deployment` | `in_process` | `in_process` / `sidecar`，两端必须一致 |
+| `dp[].data_port` | — | 仅云端需要；边端不能有 |
+| `qos.data_plane.traffic_class` / `sl` | 不设则用 UCX 默认（RoCEv2 为 106 / 0） | 注入 UCT 的 `IB_TRAFFIC_CLASS` / `IB_SL`，并设置握手 socket 的 `IP_TOS` |
+| `qos.ctrl_plane.dscp` | 不设 | 控制面 ZMQ socket 的 TOS |
+
+**部署脚本里实测的 UCX 调优**（`assets/c_home/profiling/launch/sidecar/env.sh`）
+
+| 变量 | 值 | 说明 |
+|---|---|---|
+| `UCX_TLS` | `rc_verbs,tcp,self` | RoCE 走 `rc_verbs`，`tcp` 用于握手 / 引导，`self` 用于同机 |
+| `UCX_NET_DEVICES` | `rocep67s0f0:1,enp67s0f0np0` | IB 设备 + 对应 netdev |
+| `UCX_IB_GID_INDEX` | `5`（120 上为 `0`） | RoCE 的 GID 索引 |
+| `UCX_IB_MTU` | `1024` | 链路 MTU |
+| `UCX_RNDV_THRESH` | `512` | 512 字节以上就走 rendezvous |
+| `UCX_RNDV_SCHEME` | `put_zcopy` | 发送端 RDMA WRITE 推送 |
+| `UCX_PROTO_ENABLE` | `n` | 关闭协议 v2，用 v1 协议 + 显式阈值 |
+| `UCX_IB_NUM_PATHS`、`UCX_MAX_RNDV_LANES` | `unset` | 关闭多路径 / 多 lane |
+| `UCX_KEEPALIVE_INTERVAL` | 建议 `5` | 代码注释建议值，配合 `PEER` 错误模式 |
+| `LWD_UCX_LIB_DIR` | `$CODEBASE_DIR/ucx/lib` | 前插到 `LD_LIBRARY_PATH`（仅脚本使用，Python 代码不读） |
+
+> **例子**：这组参数是第 7.3 节"微调协议阈值（先测量）"的真实案例：关闭协议 v2、把 rendezvous 阈值压到 512 字节并固定 `put_zcopy`，等于让几乎所有帧都走"发送端 RDMA WRITE 直写对端"的零拷贝路径；`unset` 多路径 / 多 lane 则是放弃多轨，换取行为确定。
+
+**前置条件与自检**
+
+- 两端 UCX 版本一致（目标 1.22.0），`libucp.so.0` 可加载。脚本用 `lwd_require_ucx_runtime` 预检，缺库直接退出（exit 3）；否则引擎会在 605 秒握手超时后才失败，报错还具有误导性。
+- sidecar 模式需要 Linux `memfd_create` 和可写的 `/tmp`。
+- 两端必须用同一份拓扑文件（启动时校验 digest）。
+- 每 rank 主机内存预算 12 GiB：`连接数 × 4 × (up + down)` 超出即启动失败。1 边 × 2 云时边端为 `2 × 4 × (256 + 32) = 2304 MiB`。
+
+### 9.8 NIXL：间接使用 UCX
+
+除 host 数据面外，vLLM 的 KV 传输、KV offload、EC 传输走 NIXL，而 NIXL 的默认后端是 UCX：
+
+| 位置 | 默认 |
+|---|---|
+| `vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py` | NixlConnector 的 `backends` 默认 `["UCX"]` |
+| `vllm/v1/kv_offload/tiering/p2p/data/nixl.py` | 默认 `["UCX"]` |
+| `vllm/v1/kv_offload/tiering/kvcr/manager.py` | `local_dram_backend` / `remote_fw_dram_backend` 默认 `"UCX"` |
+| `vllm/distributed/ec_transfer/ec_connector/cpu/data/nixl.py` | `register_memory(..., backends=["UCX"])` |
+| `vllm/tools/install_nixl_from_source_ubuntu.py` | 从源码编译 UCX 并打进 NIXL wheel |
+
+> **例子**：TP/PP/DP 的集合通信不用 UCX（NVIDIA 上是 NCCL，昇腾上是 HCCL）。在 `assets` 的昇腾 P/D 部署里，KV cache 走 Mooncake，hidden states 走 UCX。
+
+### 9.9 本章用到的 UCX 知识点对照
+
+| UCX 概念 | 在 vLLM 里的体现 |
+|---|---|
+| 标签匹配（3.1、3.5） | seqno 就是 UCP tag；预挂 wildcard 接收；early 停放 |
+| eager / rendezvous（3.3） | 小帧 inline，大帧零拷贝；`UCX_RNDV_SCHEME=put_zcopy` 固定为发送端推送 |
+| 内存注册与注册缓存（3.4） | 块池的块首次使用时由 rcache 注册并缓存 |
+| wireup 与握手（4.5） | `data_port` 上 TCP 交换 UHC1 握手头和 worker address，随后 `ucp_ep_create` |
+| 进度模型（3.6） | 一个库 IO 线程驱动完成回调；用户回调不能阻塞 |
+| 错误处理（10.4） | 端点以 `UCP_ERR_HANDLING_MODE_PEER` 创建以启用 keepalive；断链变成 channel error，请求失败而不是挂死 |
+| 多轨（3.7） | 部署里显式 `unset`，不用 |
+| QoS（5.2） | `qos.data_plane` 注入 `IB_TRAFFIC_CLASS` / `IB_SL` |
+
+## 10. 生产环境常见问题
+
+### 10.1 环境与部署
 
 | 症状 | 常见根因 | 排查 | 处理 |
 |---|---|---|---|
@@ -1838,7 +2186,7 @@ flowchart TB
 | 环境变量不生效 | 拼写错误 / 被配置文件覆盖 | `UCX_LOG_LEVEL=info` 会打印解析到的 `UCX_*` 变量 | 修正拼写；注意环境变量优先于 `{prefix}/etc/ucx/ucx.conf` |
 | 静态链接失败 | 传输模块需要单独列出 | `pkg-config --list-all \| grep ucx` | `pkg-config --cflags --libs --static ucx-ib ucx-cma ucx` |
 
-### 9.2 GPU
+### 10.2 GPU
 
 | 症状 | 常见根因 | 排查 | 处理 |
 |---|---|---|---|
@@ -1848,7 +2196,7 @@ flowchart TB
 | GPUDirect 不生效 | 缺少 peer memory 驱动或 dmabuf 支持 | `UCX_LOG_LEVEL=debug` 看注册方式 | UCX ≥ 1.14 + 内核 ≥ 5.12 + CUDA ≥ 11.7（`-m=kernel-open`）可走 dmabuf；否则加载 nvidia-peermem |
 | GPU 传输反而比主机内存慢 | GPU 与 NIC 不在同一 NUMA / PCIe 交换机 | `nvidia-smi topo -m` | 用 `UCX_NET_DEVICES` 选近端网卡；1.23+ 用 `UCX_GPU_NIC_ASSIGNMENT_MODE` |
 
-### 9.3 挂死与数据问题
+### 10.3 挂死与数据问题
 
 | 症状 | 常见根因 | 排查 | 处理 |
 |---|---|---|---|
@@ -1858,7 +2206,7 @@ flowchart TB
 | 使用 UCX 1.8.0 时 TCP + 共享内存数据损坏 | 1.8.0 的已知 bug | `ucx_info -v` | 升级到 1.9.0 以上 |
 | `fork()` 后子进程异常 | 子进程继承了注册缓存与共享内存状态 | 是否在 UCX 初始化之后 fork | 在 fork 之前不要初始化 UCX；子进程里重新 `ucp_init()` |
 
-### 9.4 资源与规模
+### 10.4 资源与规模
 
 | 症状 | 常见根因 | 排查 | 处理 |
 |---|---|---|---|
@@ -1869,9 +2217,9 @@ flowchart TB
 
 > **例子**：某集群上 MPI 程序偶发卡死，排查发现是应用在每个时间步里做了 2 秒纯计算且不调用任何 MPI 函数；rendezvous 的 RTS 到达后没人处理。解决：在计算循环里每几百微秒调用一次 `MPI_Testall()`（它会触发 UCX progress），或让 MPI 实现启用进度线程。
 
-## 10. 推荐学习资料关键词
+## 11. 推荐学习资料关键词
 
-### 10.1 官方资源
+### 11.1 官方资源
 
 | 资源 | 地址 | 用途 |
 |---|---|---|
@@ -1882,7 +2230,7 @@ flowchart TB
 | 项目官网 | http://www.openucx.org/ | 历年 SC BoF 与教程幻灯片 |
 | 邮件列表 | https://elist.ornl.gov/mailman/listinfo/ucx-group | 提问、跟踪开发动态 |
 
-### 10.2 论文与教程
+### 11.2 论文与教程
 
 - Pavel Shamis 等，**"UCX: An Open Source Framework for HPC Network APIs and Beyond"**，IEEE 23rd Annual Symposium on High-Performance Interconnects（HOTI 2015），pp. 40–43，DOI 10.1109/HOTI.2015.7312665。UCX 的奠基论文，引用 UCX 时应引这一篇。
 - Jaemin Choi 等，**"Accelerating Communication for Parallel Programming Models on GPU Systems"**，arXiv:2102.12416。UCX 在 GPU 上的应用（Charm++ / AMPI）。
@@ -1890,7 +2238,7 @@ flowchart TB
 - **HOTI 2017 教程** "Designing and Developing Performance Portable Network Codes"（PDF 在 openucx.org）。
 - **Hot Interconnects 2022 UCX Tutorial**：https://github.com/ssbandjl/ucx-tutorial-hot-interconnects
 
-### 10.3 搜索关键词
+### 11.3 搜索关键词
 
 **入门**：`UCX UCP UCT UCS UCM 区别`、`ucp_tag_send_nbx example`、`ucx_info -d 输出解读`、`ucx_perftest 使用`、`OpenMPI pml ucx`、`MPICH ch4:ucx`
 
@@ -1902,7 +2250,7 @@ flowchart TB
 
 **源码定位**：`src/ucp/proto`（协议选择）、`src/ucp/wireup`（建连与 lane）、`src/ucp/rndv`（会合协议）、`src/ucp/tag`（标签匹配）、`src/uct/ib/mlx5`（Mellanox 加速路径）、`test/gtest/ucp`（单元测试）
 
-### 10.4 三步动手路线
+### 11.4 三步动手路线
 
 1. **看环境**：编译安装 UCX，运行 `ucx_info -d`（有哪些传输和设备）、`ucx_info -c`（所有参数及默认值）、`ucx_info -v`（版本与构建配置）。目标是能解释每一行输出。
 2. **跑示例**：编译 `examples/ucp_hello_world.c`，分别加上 `UCX_LOG_LEVEL=info` 和 `UCX_PROTO_INFO=y` 运行；再把消息改成 16 MB，观察协议从 eager 切到 rendezvous。
