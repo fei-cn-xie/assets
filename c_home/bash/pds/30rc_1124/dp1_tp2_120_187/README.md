@@ -142,9 +142,11 @@ HCCL 建进程组时会按那张旧表（120 + 16 三卡）走，而不是按本
    新配置里 195 用的是 5。上机看 GID 表（`ibv_devinfo -v`）确认 gid `1` 是 RoCE v2 的 IP GID。
    两端 gid index 不同（187 用 1、120 用 0）是各自的本地配置，但要求两侧 RoCE 模式一致、二层互通——
    握手失败先查这里。不一致时不必改脚本：`UCX_IB_GID_INDEX=... bash cloud_p.sh`。
-2. **187 的 UCX 设备对**：本目录用与 195 相同的 `rocep67s0f0:1,enp67s0f0np0`。187 上没有 UCX 的实测记录；
-   旧脚本（`qwen36_27B_pds_17-187_cloud_prefill.sh` 等）把 `enp189s0f0` 用作 GLOO/TP/HCCL 网卡。
-   上机先 `ucx_info -d` 核对；若没有 `enp67s0f0np0`，用 `UCX_NET_DEVICES=rocep67s0f0:1,enp189s0f0 bash cloud_p.sh` 覆盖。
+2. **187 的 UCX 设备对**：网卡是 `enp67s0f0np0`（与 195 相同），本目录沿用 `env.sh` 默认的
+   `rocep67s0f0:1,enp67s0f0np0`。其中 RoCE 设备名 `rocep67s0f0:1` 是 195 的值，187 上没有实测；
+   `ucx_info -d` 可核对，不一致就 `UCX_NET_DEVICES=... bash cloud_p.sh` 覆盖。
+   旧脚本（`qwen36_27B_pds_17-187_cloud_prefill.sh` 等）把 `enp189s0f0` 用作 GLOO/TP/HCCL 网卡，
+   那是旧架构的 socket 网卡，本目录不沿用。
 3. **187 的权重路径 `/weight/Qwen3.6-27B/`**：旧日志与旧脚本里实际加载的路径；先 `ls` 确认还在。
 4. **120 的 RoCE 对与 gid**：`rocep131s0f0,enp131s0f0` + gid index `0`，同样未在真机验证。
    设备名里带 PCI 地址（`rocep131s0f0` = `131:00.0`）；边端这次用 NPU `3`（16-120 那次用的是 4），
