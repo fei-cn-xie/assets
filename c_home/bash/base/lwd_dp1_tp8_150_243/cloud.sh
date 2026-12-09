@@ -5,6 +5,11 @@
 # the UCX data listener (data_port 7200) before it loads weights and never
 # waits for the edge; the edge is the side that blocks.
 #
+# Headless: the cloud opens NO HTTP port. The edge reaches it only over
+# ctrl_port (ZMQ) and data_port (UCX), so an OpenAI API server here would be
+# dead weight listening on the network. LWD_CLOUD_HEADLESS=0 starts one
+# anyway, bound to LWD_CLOUD_HOST_BIND (loopback by default).
+#
 # Why DP=1: a non-PD topology requires the same DP count on both sides and the
 # edge engine may only start with data-parallel-size 1
 # (vllm/v1/engine/core.py:1338-1342), so the cloud is 1 DP x 8 TP.
@@ -16,16 +21,20 @@ lwd_runtime_env
 lwd_host_env cloud
 lwd_require_ucx_runtime
 lwd_shared_args
+lwd_cloud_http_args
 lwd_cloud_args
 lwd_model_preflight cloud
-lwd_preflight "$LWD_CLOUD_PORT" "$LWD_CLOUD_CTRL_PORT" "$LWD_CLOUD_DATA_PORT"
+if [[ $LWD_CLOUD_HEADLESS == 1 ]]; then
+  lwd_preflight "$LWD_CLOUD_CTRL_PORT" "$LWD_CLOUD_DATA_PORT"
+else
+  lwd_preflight "$LWD_CLOUD_PORT" "$LWD_CLOUD_CTRL_PORT" "$LWD_CLOUD_DATA_PORT"
+fi
 
 # --kv-transfer-config is deliberately absent: there is no P->D KV hand-off in
 # a non-PD deployment, and the cloud rejects prefix caching together with a KV
 # connector anyway (control_cloud_scheduler/lwd_cloud_engine.py:119-131).
 lwd_run "$LWD_PYTHON" -m vllm.entrypoints.cli.main serve "$LWD_CLOUD_MODEL" \
-  --host 0.0.0.0 \
-  --port "$LWD_CLOUD_PORT" \
+  "${LWD_CLOUD_HTTP_ARGS[@]}" \
   --master-addr "$LWD_CLOUD_HOST" --master-port "$LWD_CLOUD_MASTER_PORT" \
   --pipeline-parallel-size 1 \
   --tensor-parallel-size "$LWD_CLOUD_TP" \

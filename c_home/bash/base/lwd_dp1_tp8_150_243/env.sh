@@ -3,7 +3,7 @@
 # DeepSeek-V4-Flash-0731 (BF16):
 #
 #   edge   76.76.26.150  NPU 1     TP=1 DP=1  -> client-facing API 9060
-#   cloud  76.76.26.243  NPU 0-7   TP=8 DP=1  -> internal API 9070,
+#   cloud  76.76.26.243  NPU 0-7   TP=8 DP=1  -> headless: no HTTP port,
 #                                               ctrl 6100 / data 7200 (topology)
 #
 # One engine spans both hosts: the edge tokenizes, embeds and samples, the
@@ -22,6 +22,7 @@
 #   LWD_MAX_MODEL_LEN, LWD_MAX_NUM_SEQS, LWD_MAX_NUM_BATCHED_TOKENS,
 #   LWD_GPU_MEM_UTIL, LWD_ENABLE_PREFIX_CACHING, LWD_ENABLE_EXPERT_PARALLEL,
 #   LWD_ENABLE_MTP, LWD_CLOUD_CUDAGRAPH_MODE, LWD_CLOUD_LOAD_STRATEGY,
+#   LWD_CLOUD_HEADLESS, LWD_CLOUD_HOST_BIND, LWD_CLOUD_PORT,
 #   LWD_SKIP_CLOUD_WAIT, LWD_CLOUD_WAIT_S
 export CODEBASE_DIR="${CODEBASE_DIR:-/vllm-workspace}"
 export LWD_PYTHON="${LWD_PYTHON:-python3}"
@@ -70,10 +71,14 @@ export LWD_CLOUD_TP="${LWD_CLOUD_TP:-8}"
 export LWD_CLOUD_DP="${LWD_CLOUD_DP:-1}"
 
 # --- ports --------------------------------------------------------------------
-# 9060 is the only client-facing port. The cloud API port is internal (the
-# edge never calls it; LWD talks over ctrl_port/data_port), it only exists
-# because the validated packages start the cloud with a normal API server.
+# 9060 is the only HTTP port in the deployment. The cloud runs headless: LWD
+# never calls an HTTP endpoint on it (the edge talks over ctrl_port/data_port
+# only), so it listens on nothing but the two topology ports.
+# LWD_CLOUD_HEADLESS=0 starts the OpenAI API server on the cloud instead,
+# bound to LWD_CLOUD_HOST_BIND.
 export LWD_EDGE_PORT="${LWD_EDGE_PORT:-9060}"
+export LWD_CLOUD_HEADLESS="${LWD_CLOUD_HEADLESS:-1}"
+export LWD_CLOUD_HOST_BIND="${LWD_CLOUD_HOST_BIND:-127.0.0.1}"
 export LWD_CLOUD_PORT="${LWD_CLOUD_PORT:-9070}"
 export LWD_CLOUD_CTRL_PORT="${LWD_CLOUD_CTRL_PORT:-6100}"
 export LWD_CLOUD_DATA_PORT="${LWD_CLOUD_DATA_PORT:-7200}"
@@ -460,6 +465,21 @@ lwd_shared_args() {
     LWD_SHARED_ARGS+=(--enable-prefix-caching)
   else
     LWD_SHARED_ARGS+=(--no-enable-prefix-caching)
+  fi
+}
+
+# The cloud's HTTP endpoint. Headless by default: `vllm serve --headless` runs
+# run_headless -> CoreEngineProcManager(local_client=False), the same manager
+# that launches the LWD cloud engine cores in the API-server path, and with
+# data-parallel-size 1 neither path starts a DPCoordinator
+# (vllm/config/vllm.py:800). LWD_CLOUD_HEADLESS=0 restores the validated
+# "normal API server" launch, bound to LWD_CLOUD_HOST_BIND (loopback by
+# default: nothing ever calls it).
+lwd_cloud_http_args() {
+  if [[ $LWD_CLOUD_HEADLESS == 1 ]]; then
+    LWD_CLOUD_HTTP_ARGS=(--headless)
+  else
+    LWD_CLOUD_HTTP_ARGS=(--host "$LWD_CLOUD_HOST_BIND" --port "$LWD_CLOUD_PORT")
   fi
 }
 

@@ -27,12 +27,19 @@
 | 端口 | 位置 | 用途 |
 | --- | --- | --- |
 | `9060` | 边端 | **唯一对外端口**，客户端打这里 |
-| `9070` | 云端 | 内部 API（没人调用；沿用已验证包的"云端也起 API server"写法） |
+| — | 云端 | **不开 HTTP 端口**（headless，见下） |
 | `6100` | 云端 | LWD 控制面 `ctrl_port`（ZMQ，边端连出） |
 | `7200` | 云端 | LWD 数据面 `data_port`（UCX listener，边端连出） |
 | `29527` / `29525` | 边 / 云 | 各自 torch world 的 `--master-port` |
 
 边端**不监听**任何 LWD 端口（`topology.py:401-407`、`:481-485`），所以拓扑里它没有 `ctrl_port` / `data_port` / `coord_port`。
+
+**云端为什么没有 HTTP 端口**：边端只通过 `ctrl_port`（ZMQ）和 `data_port`（UCX）找云端（`lwd_comm/lwd_control_plane_factory.py:77-82`、`:108-112`），
+边端对云端唯一的 HTTP 客户端是协调探针，而它在 `coordination` 未启用时直接返回（`control_edge_scheduler/lwd_edge_probe.py:101-110`）——
+本拓扑没有 coordination 块，所以云端起 API server 没有任何调用方，纯属多开一个对外监听。
+因此 `cloud.sh` 默认 `vllm serve --headless`（`serve.py:67-75`、`:154-155` → `run_headless` → `CoreEngineProcManager(local_client=False)`，
+与普通路径拉起 LWD 云端引擎的是同一个类；DP=1 时两条路径都不起 DPCoordinator，`vllm/config/vllm.py:800`）。
+需要退回"云端也起 API server"（已验证包的写法）时：`LWD_CLOUD_HEADLESS=0 bash cloud.sh`，它只监听 `LWD_CLOUD_HOST_BIND`（默认回环）。
 
 ## 3. 文件
 
@@ -109,6 +116,7 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 | 拓扑 | `lwd_cluster` + `pd.enabled: true` + 两个云实例 | `single_instance` + `pd.enabled: false` + 一个云实例 | 非 PD 边云 |
 | `--kv-transfer-config` | Mooncake producer/consumer | **无** | 没有 P→D 的 KV 搬运（云端也会拒绝"前缀缓存 + KV connector"） |
 | PD proxy | 有（`start_proxy.sh`） | **无** | 边端自己就是入口 |
+| 云端 HTTP | 普通 API server（`--host 0.0.0.0 --port 8600/8601`） | **headless，不监听 HTTP** | 边端对云端没有任何 HTTP 调用（见 §2）；`LWD_CLOUD_HEADLESS=0` 可退回 |
 | `up_buffer_size` | 显式 256 | **省略**（按模型推导，32 MiB 对齐） | 非 PD 不需要共享预算；DSV4 是已知模型，可推导 |
 | 边端模型目录 | 完整目录 | 完整目录 + `--safetensors-load-strategy lazy` | 见 §8 |
 | MTP | 开（`method=mtp`） | **关**（`LWD_ENABLE_MTP=0`） | 见 §8 |
@@ -144,8 +152,12 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 7. **`model_type` 必须是 `deepseek_v4`**：hash‑MoE 路由与边端 norm 守卫都按它判定（`worker/lwd_hash/lwd_hash_routing.py:18-20`）。
    若目录其实是 `deepseek_v41`，边端没有 norm 守卫，会因严格校验失败。`lwd_model_preflight` 启动时会打印 `model_type` 等字段。
 8. **端口冲突**：`lwd_preflight` 会直接报错并打印占用者；改端口时同步改 `env.sh` 与拓扑里的 `ctrl_port`/`data_port`。
-9. **日志级别**：`VLLM_LOGGING_LEVEL` / `VLLM_LWD_LOG_LEVEL` 默认 `INFO`（拉起阶段要看链路/握手进展）。
-   压测时改成 `ERROR`：`VLLM_LOGGING_LEVEL=ERROR VLLM_LWD_LOG_LEVEL=ERROR bash cloud.sh`。
+   云端 headless 时只检查 `6100/7200`，不再检查任何 HTTP 端口。
+9. **云端 headless 起不来**：本包默认云端 `--headless`（不开 HTTP 端口）。代码路径与普通启动共用同一个
+   `CoreEngineProcManager`，DP=1 下也不会少 DPCoordinator，但**没有任何已验证包跑过 headless**；
+   真机若在 headless 下起不来，先用 `LWD_CLOUD_HEADLESS=0 bash cloud.sh` 退回"云端也起 API server"（只监听回环），再把日志发出来定位。
+10. **日志级别**：`VLLM_LOGGING_LEVEL` / `VLLM_LWD_LOG_LEVEL` 默认 `INFO`（拉起阶段要看链路/握手进展）。
+    压测时改成 `ERROR`：`VLLM_LOGGING_LEVEL=ERROR VLLM_LWD_LOG_LEVEL=ERROR bash cloud.sh`。
 
 ## 9. 本目录做过的校验
 
@@ -153,7 +165,7 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 | --- | --- | --- |
 | 脚本语法 | `bash -n` × 4 | 全部通过 |
 | 拓扑合法性 | `check_topology.sh`（直接跑上游 `vllm/config/lwd/topology.py`） | PASS，`digest=f76469b2af57abfb`；边端无端口、云端 `ctrl=6100 data=7200`、`ranks` 为空、`stage_role` 为空 |
-| 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 37 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 为未设置；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto） |
+| 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 37 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 为未设置；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto）；云端 argv 以 `--headless` 开头、没有 `--host`/`--port`，`LWD_CLOUD_HEADLESS=0` 时才出现 `--host 127.0.0.1 --port 9070` |
 | RoCE 探测 | 用假 sysfs 树（`rocep131s0f0` / `rocep145s0f0`，state=ACTIVE，GID 表含本机 IP） | 正确得到 `UCX_NET_DEVICES=rocep131s0f0:1,enp131s0f0`、`UCX_IB_GID_INDEX=3` |
 | TCP 退化 | 假 sysfs 无 IB 设备 / `LWD_UCX_TCP_ONLY=1` | 两条路径都得到 `UCX_TLS=tcp,self` + `UCX_NET_DEVICES=<网卡>` 并打印 WARNING |
 | GID 回退 | 把主机 IP 改成 GID 表里没有的地址 | WARNING + 回落到 `gid index 5` |
@@ -180,8 +192,11 @@ DSV4 在非 PD LWD 下的端到端正确性（本仓现有包都是 Qwen3.6 的 
 | `LWD_UCX_LIB_DIR` | `$CODEBASE_DIR/ucx/lib` | libucp 所在目录 |
 | `LWD_CLOUD_HCCL_EXPANSION_MODE` | `AIV` | 950DT 官方配方用 `CCU_SCHED`；首轮沿用所有已验证 LWD 包的 `AIV`，云端成为瓶颈后再切 |
 | `LWD_SKIP_CLOUD_WAIT` / `LWD_CLOUD_WAIT_S` | `0` / `1800` | 边端是否/多久等待云端监听 |
-| `LWD_EDGE_PORT` / `LWD_CLOUD_PORT` | `9060` / `9070` | API 端口（云端 `ctrl_port`/`data_port` 在拓扑里） |
+| `LWD_EDGE_PORT` | `9060` | 边端 API 端口（唯一对外端口） |
+| `LWD_CLOUD_HEADLESS` | `1` | 1 = 云端 `vllm serve --headless`，不开 HTTP 端口；0 = 云端也起 API server（已验证包的写法） |
+| `LWD_CLOUD_HOST_BIND` / `LWD_CLOUD_PORT` | `127.0.0.1` / `9070` | 仅 `LWD_CLOUD_HEADLESS=0` 时生效；云端 `ctrl_port`/`data_port` 在拓扑里 |
 | `LWD_EDGE_DEVICES` / `LWD_CLOUD_DEVICES` | `1` / `0,1,2,3,4,5,6,7` | `ASCEND_RT_VISIBLE_DEVICES` |
 
-> 云端若想省掉一个前端，也可以试 `vllm serve --headless`（`run_headless` 走的就是拉起 LWD 云端引擎的
-> `CoreEngineProcManager`）。已验证的包都是普通 API server 写法，本包保持一致，故默认不启用。
+> 云端默认 headless：边端对云端没有任何 HTTP 调用，多开一个对外监听没有意义。
+> 已验证的包都是"云端也起普通 API server"的写法，所以 headless 属于本包新增的一条路径（代码支持、DP=1 下与普通路径等价，但真机未跑过）；
+> `LWD_CLOUD_HEADLESS=0` 可一键退回。
