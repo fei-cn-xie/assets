@@ -24,9 +24,9 @@
 #   VLLM_LOGGING_LEVEL, VLLM_LWD_LOG_LEVEL, VLLM_ENGINE_READY_TIMEOUT_S,
 #   LWD_MAX_MODEL_LEN, LWD_MAX_NUM_SEQS, LWD_MAX_NUM_BATCHED_TOKENS,
 #   LWD_GPU_MEM_UTIL, LWD_ENABLE_PREFIX_CACHING, LWD_ENABLE_EXPERT_PARALLEL,
-#   LWD_ENABLE_MTP, LWD_CLOUD_CUDAGRAPH_MODE, LWD_CLOUD_LOAD_STRATEGY,
-#   LWD_CLOUD_HEADLESS, LWD_CLOUD_HOST_BIND, LWD_CLOUD_PORT,
-#   LWD_SKIP_CLOUD_WAIT, LWD_CLOUD_WAIT_S
+#   LWD_CLOUD_KV_CACHE_DTYPE, LWD_ENABLE_MTP, LWD_CLOUD_CUDAGRAPH_MODE,
+#   LWD_CLOUD_LOAD_STRATEGY, LWD_CLOUD_HEADLESS, LWD_CLOUD_HOST_BIND,
+#   LWD_CLOUD_PORT, LWD_SKIP_CLOUD_WAIT, LWD_CLOUD_WAIT_S
 export CODEBASE_DIR="${CODEBASE_DIR:-/vllm-workspace}"
 export LWD_PYTHON="${LWD_PYTHON:-python3}"
 # v30_rc invokes the module entry point rather than the `vllm` script, so the
@@ -109,6 +109,16 @@ export LWD_ENABLE_PREFIX_CACHING="${LWD_ENABLE_PREFIX_CACHING:-1}"
 # --- cloud-only knobs ----------------------------------------------------------
 # Expert parallelism is what the official DeepSeek-V4 recipes use with TP=8.
 export LWD_ENABLE_EXPERT_PARALLEL="${LWD_ENABLE_EXPERT_PARALLEL:-1}"
+# KV cache dtype of the cloud. On 950DT (A5) DeepSeek-V4 has two self-consistent
+# modes: `fp8` -> the FP8 attention plan with a 608 B/token SWA cache row
+# (head_dim + 96), `bfloat16` -> the BF16 plan with a 512 B row
+# (attention/dsa_attn_kv_plan.py:246-273 and models/deepseek_v4/model.py:131-144).
+# vLLM's `auto` resolves the cache to the model dtype (bf16) while the plan
+# stays FP8, and the op then fails during graph capture with
+# "ori_kv head dimension ... 512. It should be 608." The official 950DT recipe
+# passes `fp8`; the edge must NOT get it (no KV cache there, and 910B4 has no
+# FP8 attention).
+export LWD_CLOUD_KV_CACHE_DTYPE="${LWD_CLOUD_KV_CACHE_DTYPE:-fp8}"
 # ACL graph for decode steps only, as in the validated decode launcher. Set it
 # empty to start with --enforce-eager instead (faster startup, lower decode
 # throughput).
@@ -500,6 +510,9 @@ lwd_cloud_args() {
   # indexer indexes DSV4_BLOCK_SIZES[block_size]. indexer_kv_dtype "auto"
   # resolves to fp8 on 950DT and int8 on 910B4/A3.
   LWD_CLOUD_ARGS=(--block-size 32 --attention-config '{"indexer_kv_dtype":"auto"}')
+  if [[ -n $LWD_CLOUD_KV_CACHE_DTYPE ]]; then
+    LWD_CLOUD_ARGS+=(--kv-cache-dtype "$LWD_CLOUD_KV_CACHE_DTYPE")
+  fi
   if [[ $LWD_ENABLE_EXPERT_PARALLEL == 1 ]]; then
     LWD_CLOUD_ARGS+=(--enable-expert-parallel)
   fi

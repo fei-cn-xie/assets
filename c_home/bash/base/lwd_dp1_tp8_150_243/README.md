@@ -125,6 +125,7 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 | 图模式 | D 侧 `FULL_DECODE_ONLY` | 云端 `FULL_DECODE_ONLY` | 单一云端同时做 prefill/decode，只捕获 decode 步 |
 | 模型相关参数 | — | `--tokenizer-mode deepseek_v4`、`--block-size 32`、`--attention-config '{"indexer_kv_dtype":"auto"}'`、`--enable-expert-parallel` | DeepSeek‑V4 的官方单机参数；`indexer_kv_dtype=auto` 在 950DT 上解析为 `fp8`、在 910B4/A3 上解析为 `int8` |
 | `--quantization ascend` | 无 | **无** | 目录里的权重是 FP8（不是 ModelSlim w8a8），`--quantization` 交给自动识别，见 §11 |
+| `--kv-cache-dtype` | 无（Qwen） | 云端 **`fp8`** | 950DT 上 `auto` 会让 FP8 注意力计划配上 bf16 的 SWA 缓存，图捕获时报 `ori_kv head dimension 512 → 608`，见 §8.11 |
 
 ## 8. 排障要点
 
@@ -165,7 +166,14 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
    - 本包处理：默认 `LWD_CLOUD_HEADLESS=0`（云端起 API server 但只绑回环），headless 留作开关。
    - 建议改法（代码侧，本仓不打补丁）：让 `run_headless` 走 `launch_core_engines`，或在 headless 里自行绑定握手 socket 并调用 `wait_for_engine_startup`。
    - 验证方式：`vllm serve <model> --headless --tensor-parallel-size 1` 能越过握手进入 worker 初始化，不再 5 分钟超时。
-10. **日志级别**：`VLLM_LOGGING_LEVEL` / `VLLM_LWD_LOG_LEVEL` 默认 `INFO`（拉起阶段要看链路/握手进展）。
+10. **云端图捕获报 `ori_kv head dimension ... 512. It should be 608.`**：950DT（A5）上 DeepSeek‑V4 的注意力计划与 KV 缓存 dtype 必须配套：
+    - `cache_dtype=fp8` → FP8 计划 `mixed_quant_sparse_flash_mla_fp8`，SWA 缓存行宽 `head_dim + 96 = 608`
+      （`attention/dsa_attn_kv_plan.py:246-273`、`models/deepseek_v4/model.py:131-144`）；
+    - `cache_dtype=bfloat16` → BF16 计划 `sparse_flash_mla`，行宽 512；
+    - **`auto`（vLLM 默认）不成立**：缓存落到模型 dtype（bf16，512），计划却仍是 FP8，于是算子在图捕获的 warmup 里拒绝。
+    本包云端因此默认 `--kv-cache-dtype fp8`（官方 950DT 配方也是它）；想走 BF16 计划就 `LWD_CLOUD_KV_CACHE_DTYPE=bfloat16`。
+    边端**不要**加这个参数（它没有 KV cache，且 910B4 不支持 FP8 attention，`platform.py:511-512` 会断言失败）。
+11. **日志级别**：`VLLM_LOGGING_LEVEL` / `VLLM_LWD_LOG_LEVEL` 默认 `INFO`（拉起阶段要看链路/握手进展）。
     压测时改成 `ERROR`：`VLLM_LOGGING_LEVEL=ERROR VLLM_LWD_LOG_LEVEL=ERROR bash cloud.sh`。
 
 ## 9. 本目录做过的校验
@@ -192,6 +200,7 @@ DSV4 在非 PD LWD 下的端到端正确性（本仓现有包都是 Qwen3.6 的 
 | `LWD_GPU_MEM_UTIL` | `0.90` | 显存利用率 |
 | `LWD_ENABLE_PREFIX_CACHING` | `1` | **两端必须相同** |
 | `LWD_ENABLE_EXPERT_PARALLEL` | `1` | 云端 MoE 专家并行（官方 DSV4 配方） |
+| `LWD_CLOUD_KV_CACHE_DTYPE` | `fp8` | 云端 `--kv-cache-dtype`；950DT 上只能 `fp8`（默认）或 `bfloat16`，**不能是 `auto`**，见 §8.10 |
 | `LWD_CLOUD_CUDAGRAPH_MODE` | `FULL_DECODE_ONLY` | 置空则云端 `--enforce-eager`（启动更快、decode 吞吐略低） |
 | `LWD_CLOUD_LOAD_STRATEGY` | 空（auto） | 置 `prefetch` 更快，但云端要有装得下全量权重的内存 |
 | `LWD_ENABLE_MTP` | `0` | LWD 云端只有 `method=mtp` 的适配路径，且要求 checkpoint 带 `mtp.*` 与 `num_nextn_predict_layers`；0731 官方配方用的是 `dspark`，它在 LWD 下**没有**任何适配代码，所以首轮保持 0 |
@@ -222,6 +231,8 @@ DSV4 在非 PD LWD 下的端到端正确性（本仓现有包都是 Qwen3.6 的 
   （日志里的 `cloud_cards` 只是 `log_lwd_config` 的快照键，不是 `LwdConfig` 的字段。）
 - **`platform.py:945` 要求 `VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` 大于 HCCL 算子超时**（243 上是 1836s），`env.sh` 已默认 3000。
 - **headless 起不来**（握手无人应答，§8.9），已退回"云端起 API server 但只绑回环"。
+- **第二次拉起走到图捕获时挂在稀疏注意力算子**：`ori_kv head dimension ... 512. It should be 608.`
+  根因是漏了 `--kv-cache-dtype fp8`（950DT 上 `auto` 会混用 FP8 计划与 bf16 SWA 缓存），已补上，§8.10 有完整证据链。
 - 边端（150）尚未拉起；RoCE 设备名/GID、`tid2eid` 表、显存余量都还没有真机结论。
 
 ## 12. 两仓代码更新后的核对（2026-12-09）
