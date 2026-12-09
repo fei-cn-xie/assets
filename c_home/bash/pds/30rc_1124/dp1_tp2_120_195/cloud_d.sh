@@ -6,6 +6,14 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=env.sh
 source "$SCRIPT_DIR/env.sh"
+# The edge on 120 runs its wire over TCP on its management NIC (enp125s0f1):
+# its container has no verbs provider for the host's hisdk3 RoCE NIC and its
+# RoCE fabric does not pair with ours (see edge.sh / README §8 on the 120
+# side). Advertise our mgmt NIC (enp189s0f0, 76.76.26.195) alongside the RoCE
+# pair so the edge's wire can route to us and ours to it; the RoCE pair stays
+# first for the local links. Set before lwd_runtime_env so env.sh keeps the
+# value, and keep :- so an explicit UCX_NET_DEVICES=... still wins.
+export UCX_NET_DEVICES="${UCX_NET_DEVICES:-rocep67s0f0:1,enp67s0f0np0,enp189s0f0}"
 lwd_runtime_env
 
 export VLLM_HOST_IP=76.76.26.195

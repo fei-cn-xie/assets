@@ -82,8 +82,10 @@ lwd_runtime_env() {
   export UCX_RNDV_SCHEME="${UCX_RNDV_SCHEME:-put_zcopy}"
   export UCX_TLS="${UCX_TLS:-rc_verbs,tcp,self}"
   # rocep67s0f0 = IB device (gid index 5 below), enp67s0f0np0 = its netdev.
-  # 195 uses this pair; 120 does not: edge.sh exports rocep131s0f0,enp131s0f0
-  # and gid index 0 before sourcing this file.
+  # 195 uses this pair. 120 does not: its edge.sh exports a TCP-only
+  # UCX_TLS/UCX_NET_DEVICES pair (its container has no verbs provider for the
+  # host's hisdk3 RoCE NIC), and the 195 launchers add enp189s0f0 to this
+  # default so the 120 wire can reach them.
   export UCX_NET_DEVICES="${UCX_NET_DEVICES:-rocep67s0f0:1,enp67s0f0np0}"
   export UCX_IB_GID_INDEX="${UCX_IB_GID_INDEX:-5}"
   export UCX_IB_MTU="${UCX_IB_MTU:-1024}"
