@@ -4,8 +4,10 @@
 # the quantization itself, this package passes no --quantization):
 #
 #   edge   76.76.26.150  NPU 1     TP=1 DP=1  -> client-facing API 9060
-#   cloud  76.76.26.243  NPU 0-7   TP=8 DP=1  -> headless: no HTTP port,
-#                                               ctrl 6100 / data 7200 (topology)
+#   cloud  76.76.26.243  NPU 0-7   TP=8 DP=1  -> API on 127.0.0.1:9070 (nobody
+#                                               calls it), ctrl 6100 / data 7200
+#   model  150: /home/weight/DeepSeek-V4-Flash-0731   (see LWD_EDGE_MODEL)
+#          243: /weight/DeepSeek-V4-Flash-0731        (see LWD_CLOUD_MODEL)
 #
 # One engine spans both hosts: the edge tokenizes, embeds and samples, the
 # cloud runs every transformer layer. No PD proxy, no Mooncake KV hand-off.
@@ -16,7 +18,7 @@
 # everything PD (kv-transfer, proxy, per-stage ports, MTP-by-default).
 #
 # Sourced, never executed. Overrides may be exported beforehand:
-#   CODEBASE_DIR, LWD_PYTHON, LWD_TOPOLOGY, LWD_MODEL, LWD_EDGE_MODEL,
+#   CODEBASE_DIR, LWD_PYTHON, LWD_TOPOLOGY, LWD_EDGE_MODEL,
 #   LWD_CLOUD_MODEL, LWD_UCX_LIB_DIR, LWD_UCX_TCP_ONLY,
 #   LWD_UCX_NET_DEVICES_EDGE, LWD_UCX_NET_DEVICES_CLOUD, LWD_UCX_IB_GID_INDEX,
 #   VLLM_LOGGING_LEVEL, VLLM_LWD_LOG_LEVEL, VLLM_ENGINE_READY_TIMEOUT_S,
@@ -52,13 +54,14 @@ export LWD_EDGE_HOST="${LWD_EDGE_HOST:-76.76.26.150}"
 export LWD_EDGE_NIC="${LWD_EDGE_NIC:-enp131s0f0}"
 export LWD_CLOUD_HOST="${LWD_CLOUD_HOST:-76.76.26.243}"
 export LWD_CLOUD_NIC="${LWD_CLOUD_NIC:-enp145s0f0}"
-# The same checkpoint directory on both hosts. The edge reads only the tensors
-# it owns (embedding, lm_head, hc_head*, tid2eid): the role filter drops the
-# rest before the tensor is read from the shard, so the full set of layer
-# weights is never materialized there.
-export LWD_MODEL="${LWD_MODEL:-/weight/DeepSeek-V4-Flash-0731}"
-export LWD_EDGE_MODEL="${LWD_EDGE_MODEL:-$LWD_MODEL}"
-export LWD_CLOUD_MODEL="${LWD_CLOUD_MODEL:-$LWD_MODEL}"
+# The two hosts do not share a filesystem, so the checkpoint path is per host
+# (the same layout the validated packages have): 150 keeps it under
+# /home/weight, 243 under /weight. The edge reads only the tensors it owns
+# (embedding, lm_head, hc_head*, tid2eid): the role filter drops the rest
+# before the tensor is read from the shard, so the full set of layer weights is
+# never materialized there.
+export LWD_EDGE_MODEL="${LWD_EDGE_MODEL:-/home/weight/DeepSeek-V4-Flash-0731}"
+export LWD_CLOUD_MODEL="${LWD_CLOUD_MODEL:-/weight/DeepSeek-V4-Flash-0731}"
 export LWD_SERVED_MODEL_NAME="${LWD_SERVED_MODEL_NAME:-dsv4}"
 
 # --- parallelism and devices --------------------------------------------------
@@ -362,7 +365,7 @@ lwd_model_preflight() {
       return 0
     fi
     lwd_error "$role: no config.json under $model"
-    lwd_error "set LWD_MODEL (or LWD_EDGE_MODEL / LWD_CLOUD_MODEL) to the checkpoint directory of this host"
+    lwd_error "set LWD_EDGE_MODEL / LWD_CLOUD_MODEL to the checkpoint directory of this host"
     exit 8
   fi
   if [[ $LWD_DRY_RUN == 1 ]]; then
@@ -540,7 +543,7 @@ import os
 import sys
 
 names = (
-    "CODEBASE_DIR", "PYTHONPATH", "LWD_TOPOLOGY", "LWD_MODEL", "LWD_EDGE_MODEL",
+    "CODEBASE_DIR", "PYTHONPATH", "LWD_TOPOLOGY", "LWD_EDGE_MODEL",
     "LWD_CLOUD_MODEL", "VLLM_HOST_IP", "MASTER_ADDR", "HCCL_IF_IP",
     "ASCEND_RT_VISIBLE_DEVICES", "GLOO_SOCKET_IFNAME", "TP_SOCKET_IFNAME",
     "HCCL_SOCKET_IFNAME", "PYTORCH_NPU_ALLOC_CONF", "HCCL_OP_EXPANSION_MODE",

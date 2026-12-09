@@ -7,7 +7,7 @@
 | --- | --- |
 | 边端 | `76.76.26.150`，NPU `1`（910B4），TP=1 / DP=1，对外端口 **9060** |
 | 云端 | `76.76.26.243`，NPU `0-7`（Ascend 950DT），TP=8 / DP=1 |
-| 模型 | `/weight/DeepSeek-V4-Flash-0731`（两端同一目录；实测权重是 **FP8**，由 vLLM 自动识别，见 §11） |
+| 模型 | 150：`/home/weight/DeepSeek-V4-Flash-0731`；243：`/weight/DeepSeek-V4-Flash-0731`（两机文件系统不共享，路径逐机不同；实测权重是 **FP8**，由 vLLM 自动识别，见 §11） |
 | 数据面 | host（UCX）：RoCE 优先，不可用时自动退化 TCP；`in_process` |
 | 代码 | `/vllm-workspace/{vllm,vllm-ascend}`，分支 `feat/pd-sep-lwd-v0.30.0` |
 | 参数来源 | `c_home/bash/pds/30rc_1124/lwd_dp2_tp4_17_231`（已用 curl 验证过的 host 数据面包）+ vllm‑ascend 官方 DeepSeek‑V4‑Flash 教程的单机参数 |
@@ -53,6 +53,9 @@
 ## 4. 启动
 
 把整个目录拷到两台机器的**同一路径**，两端必须是同一份 `lwd_host_topology.yaml`。
+权重路径按主机写死在 `env.sh`（150 是 `/home/weight/DeepSeek-V4-Flash-0731`，243 是 `/weight/DeepSeek-V4-Flash-0731`，
+两机文件系统不共享）；目录名不同时用 `LWD_EDGE_MODEL=... bash edge.sh` / `LWD_CLOUD_MODEL=... bash cloud.sh` 覆盖，
+启动时 `lwd_model_preflight` 会检查该目录下有没有 `config.json` 并打印 `model_type` 等字段。
 
 ```bash
 # 0) 可选：先自检拓扑（只需 pydantic + pyyaml，不占 NPU）
@@ -136,11 +139,11 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
    边端因此固定 `--safetensors-load-strategy lazy`。如果仍想在边端用更小的目录，可以先拆边侧切片（上游脚本，二选一即可）：
    ```bash
    python /vllm-workspace/vllm/scripts/lwd/split_lwd_checkpoint.py \
-     --src /weight/DeepSeek-V4-Flash-0731 --role edge --dry-run     # 先看命中数
+     --src /home/weight/DeepSeek-V4-Flash-0731 --role edge --dry-run     # 先看命中数
    python /vllm-workspace/vllm/scripts/lwd/split_lwd_checkpoint.py \
-     --src /weight/DeepSeek-V4-Flash-0731 --dst /weight/DeepSeek-V4-Flash-0731-edge \
+     --src /home/weight/DeepSeek-V4-Flash-0731 --dst /home/weight/DeepSeek-V4-Flash-0731-edge \
      --role edge --max-shard-gb 8
-   # 然后 LWD_EDGE_MODEL=/weight/DeepSeek-V4-Flash-0731-edge bash edge.sh
+   # 然后 LWD_EDGE_MODEL=/home/weight/DeepSeek-V4-Flash-0731-edge bash edge.sh
    ```
    云端不需要拆：它本来就要全部层。
 5. **边端读不到 `tid2eid` 路由表**：`Missing tid2eid tables for Hash MoE layers ...`（`worker/lwd_hash/lwd_hash_tables.py:64-66`）。
@@ -171,7 +174,7 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 | --- | --- | --- |
 | 脚本语法 | `bash -n` × 4 | 全部通过 |
 | 拓扑合法性 | `check_topology.sh`（直接跑上游 `vllm/config/lwd/topology.py`） | PASS，`digest=2066bf66978e960b`（工作区代码更新后，与 243 上打印的一致）；边端无端口、云端 `ctrl=6100 data=7200`、`ranks` 为空、`stage_role` 为空 |
-| 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 38 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 未设置、`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000`；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto）；云端 argv 为 `--host 127.0.0.1 --port 9070`，`LWD_CLOUD_HEADLESS=1` 时才换成 `--headless` |
+| 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 37 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 未设置、`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000`；边端 argv 的模型是 `/home/weight/...`、云端是 `/weight/...`；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto）；云端 argv 为 `--host 127.0.0.1 --port 9070`，`LWD_CLOUD_HEADLESS=1` 时才换成 `--headless` |
 | RoCE 探测 | 用假 sysfs 树（`rocep131s0f0` / `rocep145s0f0`，state=ACTIVE，GID 表含本机 IP） | 正确得到 `UCX_NET_DEVICES=rocep131s0f0:1,enp131s0f0`、`UCX_IB_GID_INDEX=3` |
 | TCP 退化 | 假 sysfs 无 IB 设备 / `LWD_UCX_TCP_ONLY=1` | 两条路径都得到 `UCX_TLS=tcp,self` + `UCX_NET_DEVICES=<网卡>` 并打印 WARNING |
 | GID 回退 | 把主机 IP 改成 GID 表里没有的地址 | WARNING + 回落到 `gid index 5` |
