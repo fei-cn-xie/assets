@@ -1,5 +1,5 @@
 # LWD edge/cloud topology — NON-PD (no prefill/decode separation) for
-# DeepSeek-V4-Flash-0731 (BF16) on the 150 (edge) / 243 (cloud) pair.
+# DeepSeek-V4-Flash-0731 on the 150 (edge) / 243 (cloud) pair.
 #
 # Shape:
 #   edge   76.76.26.150  NPU 1    TP=1 DP=1  -> client-facing API 9060
@@ -49,8 +49,8 @@ feature_ctrl:
   enable_early_recv: true
 control_plane:
   # Seconds the edge waits for the cloud to report its scheduling limits. The
-  # 1800s default covers a 27B load; the BF16 DeepSeek-V4-Flash checkpoint is
-  # an order of magnitude larger, so the budget is doubled. Must stay a float:
+  # 1800s default covers a 27B load; the DeepSeek-V4-Flash checkpoint is an
+  # order of magnitude larger, so the budget is doubled. Must stay a float:
   # the field is strict.
   handshake_timeout_s: 3600.0
 edges:

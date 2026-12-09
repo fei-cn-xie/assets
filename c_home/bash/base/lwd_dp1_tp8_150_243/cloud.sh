@@ -5,10 +5,10 @@
 # the UCX data listener (data_port 7200) before it loads weights and never
 # waits for the edge; the edge is the side that blocks.
 #
-# Headless: the cloud opens NO HTTP port. The edge reaches it only over
-# ctrl_port (ZMQ) and data_port (UCX), so an OpenAI API server here would be
-# dead weight listening on the network. LWD_CLOUD_HEADLESS=0 starts one
-# anyway, bound to LWD_CLOUD_HOST_BIND (loopback by default).
+# The API server here is bound to loopback (LWD_CLOUD_HOST_BIND): nothing ever
+# calls it (the edge reaches the cloud only over ctrl_port/data_port), so it
+# must not listen on the network. LWD_CLOUD_HEADLESS=1 removes it entirely,
+# but that path does not start on this branch -- see the note in env.sh.
 #
 # Why DP=1: a non-PD topology requires the same DP count on both sides and the
 # edge engine may only start with data-parallel-size 1

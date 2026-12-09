@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared environment for the NON-PD LWD edge/cloud deployment of
-# DeepSeek-V4-Flash-0731 (BF16):
+# DeepSeek-V4-Flash-0731 (the weights in that directory are FP8; vLLM detects
+# the quantization itself, this package passes no --quantization):
 #
 #   edge   76.76.26.150  NPU 1     TP=1 DP=1  -> client-facing API 9060
 #   cloud  76.76.26.243  NPU 0-7   TP=8 DP=1  -> headless: no HTTP port,
@@ -71,13 +72,19 @@ export LWD_CLOUD_TP="${LWD_CLOUD_TP:-8}"
 export LWD_CLOUD_DP="${LWD_CLOUD_DP:-1}"
 
 # --- ports --------------------------------------------------------------------
-# 9060 is the only HTTP port in the deployment. The cloud runs headless: LWD
-# never calls an HTTP endpoint on it (the edge talks over ctrl_port/data_port
-# only), so it listens on nothing but the two topology ports.
-# LWD_CLOUD_HEADLESS=0 starts the OpenAI API server on the cloud instead,
-# bound to LWD_CLOUD_HOST_BIND.
+# 9060 is the only port reachable from outside the deployment. The cloud still
+# starts an OpenAI API server, but bound to LWD_CLOUD_HOST_BIND (loopback by
+# default): nothing ever calls it (the edge talks over ctrl_port/data_port
+# only), so it must not listen on the network.
+#
+# LWD_CLOUD_HEADLESS=1 drops the API server entirely. It is NOT the default
+# because `vllm serve --headless` does not start on this branch: run_headless
+# never binds the handshake socket nor calls wait_for_engine_startup, so
+# nothing answers the engine core's HELLO and it dies after 5 minutes with
+# "Did not receive response from front-end process within 5 minutes"
+# (vllm/entrypoints/cli/serve.py:250-269 vs vllm/v1/engine/utils.py:1275-1306).
 export LWD_EDGE_PORT="${LWD_EDGE_PORT:-9060}"
-export LWD_CLOUD_HEADLESS="${LWD_CLOUD_HEADLESS:-1}"
+export LWD_CLOUD_HEADLESS="${LWD_CLOUD_HEADLESS:-0}"
 export LWD_CLOUD_HOST_BIND="${LWD_CLOUD_HOST_BIND:-127.0.0.1}"
 export LWD_CLOUD_PORT="${LWD_CLOUD_PORT:-9070}"
 export LWD_CLOUD_CTRL_PORT="${LWD_CLOUD_CTRL_PORT:-6100}"
@@ -165,6 +172,10 @@ lwd_runtime_env() {
   # default would kill the edge before its own link timeout
   # (vllm/v1/engine/core_client.py:712-724).
   export VLLM_ENGINE_READY_TIMEOUT_S="${VLLM_ENGINE_READY_TIMEOUT_S:-1800}"
+  # The platform asks for this whenever the HCCL operator timeout is long (on
+  # 243 it is 1836s, platform.py:945): the execute_model RPC timeout of the
+  # multiproc executor must exceed it, or a long TP=8 collective trips it.
+  export VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS="${VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS:-3000}"
   # The LWD cloud refuses the V2 model runner
   # (vllm-ascend worker/lwd_cloud_model/lwd_cloud_worker.py:80-81). The official
   # 950DT DeepSeek-V4 recipe sets it, so drop it explicitly.
@@ -468,13 +479,10 @@ lwd_shared_args() {
   fi
 }
 
-# The cloud's HTTP endpoint. Headless by default: `vllm serve --headless` runs
-# run_headless -> CoreEngineProcManager(local_client=False), the same manager
-# that launches the LWD cloud engine cores in the API-server path, and with
-# data-parallel-size 1 neither path starts a DPCoordinator
-# (vllm/config/vllm.py:800). LWD_CLOUD_HEADLESS=0 restores the validated
-# "normal API server" launch, bound to LWD_CLOUD_HOST_BIND (loopback by
-# default: nothing ever calls it).
+# The cloud's HTTP endpoint. Default: a normal API server bound to loopback,
+# the launch path every validated package used. LWD_CLOUD_HEADLESS=1 switches
+# to `vllm serve --headless` (no API server at all) -- see the note at
+# LWD_CLOUD_HEADLESS above before using it.
 lwd_cloud_http_args() {
   if [[ $LWD_CLOUD_HEADLESS == 1 ]]; then
     LWD_CLOUD_HTTP_ARGS=(--headless)
@@ -539,10 +547,10 @@ names = (
     "HCCL_BUFFSIZE", "VLLM_WORKER_MULTIPROC_METHOD", "TORCH_DISTRIBUTED_DETAIL",
     "OMP_PROC_BIND", "OMP_NUM_THREADS", "TASK_QUEUE_ENABLE",
     "VLLM_LOGGING_LEVEL", "VLLM_LWD_LOG_LEVEL", "VLLM_ENGINE_READY_TIMEOUT_S",
-    "VLLM_USE_V2_MODEL_RUNNER", "UCX_TLS", "UCX_NET_DEVICES", "UCX_IB_GID_INDEX",
-    "UCX_IB_MTU", "UCX_RNDV_THRESH", "UCX_RNDV_SCHEME", "UCX_PROTO_ENABLE",
-    "UCX_IB_NUM_PATHS", "UCX_MAX_RNDV_LANES", "LWD_UCX_LIB_DIR",
-    "LD_LIBRARY_PATH", "LD_PRELOAD",
+    "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS", "VLLM_USE_V2_MODEL_RUNNER", "UCX_TLS",
+    "UCX_NET_DEVICES", "UCX_IB_GID_INDEX", "UCX_IB_MTU", "UCX_RNDV_THRESH",
+    "UCX_RNDV_SCHEME", "UCX_PROTO_ENABLE", "UCX_IB_NUM_PATHS",
+    "UCX_MAX_RNDV_LANES", "LWD_UCX_LIB_DIR", "LD_LIBRARY_PATH", "LD_PRELOAD",
 )
 print(json.dumps({
     "command": sys.argv[1:],
