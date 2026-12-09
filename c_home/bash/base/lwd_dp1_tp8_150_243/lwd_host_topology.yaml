@@ -1,0 +1,69 @@
+# LWD edge/cloud topology — NON-PD (no prefill/decode separation) for
+# DeepSeek-V4-Flash-0731 (BF16) on the 150 (edge) / 243 (cloud) pair.
+#
+# Shape:
+#   edge   76.76.26.150  NPU 1    TP=1 DP=1  -> client-facing API 9060
+#   cloud  76.76.26.243  NPU 0-7  TP=8 DP=1  -> ctrl 6100 / data 7200 (internal)
+#
+# One logical engine spans both hosts: the edge owns tokenization, embedding
+# and sampling, the cloud owns every transformer layer. There is NO PD proxy,
+# NO Mooncake KV hand-off and NO stage_role.
+#
+# Rules this file relies on (vllm/config/lwd/topology.py, feat/pd-sep-lwd-v0.30.0):
+#   * scene single_instance requires exactly one edge and one cloud (:629-630)
+#   * data_plane_comm: host => no shared HCCL world, so `ranks` and
+#     `hccl_world_size` must be OMITTED (:467-480); each side is its own torch
+#     world and the link is built from addr/data_port
+#   * the edge never listens: no ctrl_port / data_port / coord_port (:401-407,
+#     :481-485); every cloud DP needs BOTH ctrl_port and data_port (:486-495)
+#   * pd.enabled false => no stage_role anywhere (:427-432), coordination is
+#     optional (:637-649) and edge/cloud must declare the SAME DP count
+#     (:411-417). The edge engine may only start with data-parallel-size 1
+#     (vllm/v1/engine/core.py:1338-1342), so the cloud is 1 DP x 8 TP; tensor
+#     parallelism itself comes from --tensor-parallel-size, not from here.
+#   * `up_buffer_size` omitted => derived from the model (deepseek_v4 is a
+#     known model: max_num_batched_tokens x (hidden + 4*hash_layers*top_k) x 2
+#     bytes, rounded up to 32 MiB). Setting it lower only warns at startup and
+#     then fails at the first oversized frame.
+#   * `deployment: in_process` = the transport runs inside each engine process.
+#     Both peers must use the same value; `sidecar` (one transport daemon per
+#     host, needs memfd_create and a writable /tmp) is the other choice.
+#
+# Both hosts must run this EXACT file. LwdTopology hashes it and every process
+# logs "[LWD][config] ... digest=<16 hex>". A stale copy on one host is NOT
+# detected at runtime, so compare the digests: check_topology.sh prints it.
+deployment:
+  mode: 0
+  scene: single_instance
+  edges_num: 1
+  clouds_num: 1
+  data_plane_comm: host
+  data_plane_host:
+    down_buffer_size: 32
+    deployment: in_process
+  pd:
+    enabled: false
+feature_ctrl:
+  # No reader on this branch (the cloud always creates the DOWN hint queues);
+  # kept for parity with the validated PD packages.
+  enable_early_recv: true
+control_plane:
+  # Seconds the edge waits for the cloud to report its scheduling limits. The
+  # 1800s default covers a 27B load; the BF16 DeepSeek-V4-Flash checkpoint is
+  # an order of magnitude larger, so the budget is doubled. Must stay a float:
+  # the field is strict.
+  handshake_timeout_s: 3600.0
+edges:
+  - id: 0
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.150
+clouds:
+  - id: 0
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.243
+        ctrl_port: 6100
+        data_port: 7200
+instance_links:
+  - {edge: 0, cloud: 0}
