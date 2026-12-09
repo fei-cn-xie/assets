@@ -170,7 +170,7 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 | 检查 | 方法 | 结果 |
 | --- | --- | --- |
 | 脚本语法 | `bash -n` × 4 | 全部通过 |
-| 拓扑合法性 | `check_topology.sh`（直接跑上游 `vllm/config/lwd/topology.py`） | PASS，`digest=f76469b2af57abfb`；边端无端口、云端 `ctrl=6100 data=7200`、`ranks` 为空、`stage_role` 为空 |
+| 拓扑合法性 | `check_topology.sh`（直接跑上游 `vllm/config/lwd/topology.py`） | PASS，`digest=2066bf66978e960b`（工作区代码更新后，与 243 上打印的一致）；边端无端口、云端 `ctrl=6100 data=7200`、`ranks` 为空、`stage_role` 为空 |
 | 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 38 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 未设置、`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000`；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto）；云端 argv 为 `--host 127.0.0.1 --port 9070`，`LWD_CLOUD_HEADLESS=1` 时才换成 `--headless` |
 | RoCE 探测 | 用假 sysfs 树（`rocep131s0f0` / `rocep145s0f0`，state=ACTIVE，GID 表含本机 IP） | 正确得到 `UCX_NET_DEVICES=rocep131s0f0:1,enp131s0f0`、`UCX_IB_GID_INDEX=3` |
 | TCP 退化 | 假 sysfs 无 IB 设备 / `LWD_UCX_TCP_ONLY=1` | 两条路径都得到 `UCX_TLS=tcp,self` + `UCX_NET_DEVICES=<网卡>` 并打印 WARNING |
@@ -213,9 +213,34 @@ DSV4 在非 PD LWD 下的端到端正确性（本仓现有包都是 Qwen3.6 的 
 - **权重是 FP8，不是 BF16**：日志 `Auto-detected quantization method 'fp8' from model files`，随后被 DeepSeek‑V4 的钩子改写成
   `deepseek_v4_fp8`（`vllm/models/deepseek_v4/quant_config.py:134-152`），所以会出现"user explicitly specified
   '--quantization deepseek_v4_fp8'"。脚本**不传** `--quantization`；若加载阶段报量化相关错误，按这条 WARNING 的提示改成 `--quantization fp8`。
-- **拓扑 digest 在设备上是 `2066bf66978e960b`**，与本仓校验记录的 `f76469b2af57abfb` 不同：设备上的 vllm 比本工作区检出新
-  （`LwdPdConfig` 多了 `edge_unembed_max_rows` / `edge_unembed_wait_us`，`LwdConfig` 多了 `cloud_cards`）。
-  digest 只要求**边、云两端一致**；与本仓记录不同不代表配置有问题，`check_topology.sh` 在设备上用的是设备自己的 schema。
+- **拓扑 digest 是 `2066bf66978e960b`**：首跑时本工作区的 vllm 比设备旧（`LwdPdConfig` 里还没有 `edge_unembed_max_rows` /
+  `edge_unembed_wait_us`），所以当时本地算出的 `f76469b2af57abfb` 与设备不同。工作区代码更新后，本地 `check_topology.sh`
+  复现了同一个 `2066bf66978e960b`。digest 只要求**边、云两端一致**（运行时不比对），随 vllm 版本变化不代表配置有问题。
+  （日志里的 `cloud_cards` 只是 `log_lwd_config` 的快照键，不是 `LwdConfig` 的字段。）
 - **`platform.py:945` 要求 `VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` 大于 HCCL 算子超时**（243 上是 1836s），`env.sh` 已默认 3000。
 - **headless 起不来**（握手无人应答，§8.9），已退回"云端起 API server 但只绑回环"。
 - 边端（150）尚未拉起；RoCE 设备名/GID、`tid2eid` 表、显存余量都还没有真机结论。
+
+## 12. 两仓代码更新后的核对（2026-12-09）
+
+vllm `c0d6260764..81346b242c`（5 个提交）与 vllm-ascend `c744bd7a5c^..288c3e2d51`（7 个提交）逐项核过，
+**本包不需要任何必改项**：拓扑、脚本参数、环境变量都不用动。
+
+| 改动 | 对本包的影响 |
+| --- | --- |
+| 拓扑新增 `pd.edge_unembed_max_rows` / `pd.edge_unembed_wait_us`（默认 0；非 PD 下给 `edge_unembed_max_rows` 会被拒） | 我们不写这两个字段，默认 0，校验通过；只让 digest 变了（见 §11） |
+| 边端 PD admission 独立进程、UNEMBED 跨 DP 合批 | 全部 `pd.enabled` 门控，非 PD 不会 import 相关模块、不会多进程 |
+| 边端 CPU embedding / CPU upload（`lwd_cpu_upload.py`、`lwd_edge_embedding_device`） | **默认关**（`"npu"`），需要 `--additional-config` 里写 `"lwd_edge_embedding_device":"cpu"` 才开，见下 |
+| host 数据面每 rank 内存预算 12 GiB → 64 GiB（`lwd_host_channels.py:201`） | 纯放宽；我们一条边云连接只占几百 MiB |
+| `ucx_io.py` 发送路径重构（100 行） | `_HS_TIMEOUT_S=600.0`、`BLOCKS_PER_CHANNEL=4` 未变，边端等链路仍是 **605s** |
+| 删除 `VLLM_ASCEND_LWD_EDGE_SKIP_SAMPLE` 诊断开关 | 本包没有设置它；UNEMBED 相关日志行格式变了，但本包不解析日志 |
+| `vllm/entrypoints/cli/serve.py` | **未变**，`run_headless` 仍无握手应答者（§8.9），所以默认仍是回环 API server |
+
+两点提醒：
+
+- **两仓必须同步**：边端 worker 现在无条件读 `lwd_config.pd.edge_unembed_max_rows` 与 `lwd_batch.extra_unembed_frames`
+  （`worker/lwd_edge_model/lwd_edge_worker.py:54-55`、`:212-222`），vllm 旧于这批提交会在边端 `init_device` 报 `AttributeError`。
+  现在两仓都是最新，digest 也对上了。
+- **可选的边端 CPU embedding**（默认关，首轮不建议开）：边端 `--additional-config` 加 `"lwd_edge_embedding_device":"cpu"`。
+  门控是 edge 角色 + host 数据面 + TP=1 + `model_type=deepseek_v4`（我们都满足）；开启后边端会多占主机内存
+  `vocab × hidden × 2 B`、在 `VLLM_RPC_BASE_PATH`（默认 `/tmp`）下建 ZMQ ipc、多两个线程；云端不需要改。
