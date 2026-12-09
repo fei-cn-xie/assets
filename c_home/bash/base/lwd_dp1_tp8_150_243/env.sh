@@ -20,7 +20,8 @@
 # Sourced, never executed. Overrides may be exported beforehand:
 #   CODEBASE_DIR, LWD_PYTHON, LWD_TOPOLOGY, LWD_EDGE_MODEL,
 #   LWD_CLOUD_MODEL, LWD_UCX_LIB_DIR, LWD_UCX_TCP_ONLY,
-#   LWD_UCX_NET_DEVICES_EDGE, LWD_UCX_NET_DEVICES_CLOUD, LWD_UCX_IB_GID_INDEX,
+#   LWD_UCX_NET_DEVICES_EDGE, LWD_UCX_NET_DEVICES_CLOUD,
+#   LWD_EDGE_UCX_IB_GID_INDEX, LWD_CLOUD_UCX_IB_GID_INDEX, LWD_UCX_IB_GID_INDEX,
 #   VLLM_LOGGING_LEVEL, VLLM_LWD_LOG_LEVEL, VLLM_ENGINE_READY_TIMEOUT_S,
 #   LWD_MAX_MODEL_LEN, LWD_MAX_NUM_SEQS, LWD_MAX_NUM_BATCHED_TOKENS,
 #   LWD_GPU_MEM_UTIL, LWD_ENABLE_PREFIX_CACHING, LWD_ENABLE_EXPERT_PARALLEL,
@@ -147,8 +148,14 @@ export LWD_UCX_TCP_ONLY="${LWD_UCX_TCP_ONLY:-0}"
 # means auto-detect.
 export LWD_UCX_NET_DEVICES_EDGE="${LWD_UCX_NET_DEVICES_EDGE:-}"
 export LWD_UCX_NET_DEVICES_CLOUD="${LWD_UCX_NET_DEVICES_CLOUD:-}"
-# Fallback RoCE GID index when no RoCE v2 IPv4 GID matches this host's IP.
-# 5 is the value validated on the 194/195/17/231 hosts.
+# RoCE GID index per host, read off the hosts' GID tables: the RoCE v2 IPv4 GID
+# that carries the host IP is index 10 on 150 and index 1 on 243. A non-empty
+# value is used as is (and sanity-checked against the GID table at startup);
+# set it empty to go back to auto-detection.
+export LWD_EDGE_UCX_IB_GID_INDEX="${LWD_EDGE_UCX_IB_GID_INDEX:-10}"
+export LWD_CLOUD_UCX_IB_GID_INDEX="${LWD_CLOUD_UCX_IB_GID_INDEX:-1}"
+# Last-resort RoCE GID index when neither the per-host value nor the
+# auto-detection yields one. 5 is the value validated on 194/195/17/231.
 export LWD_UCX_IB_GID_INDEX="${LWD_UCX_IB_GID_INDEX:-5}"
 export LWD_UCX_IB_PORT="${LWD_UCX_IB_PORT:-1}"
 # Only for self-tests: root of the sysfs tree used by the RoCE detection.
@@ -242,15 +249,36 @@ lwd_find_gid_index() {
   return 1
 }
 
+# Warn when a pinned GID index is not this host's RoCE v2 IPv4 GID. The pinned
+# value is still used: it comes from the host's own GID table.
+lwd_warn_unexpected_gid() {
+  local role=$1 dev=$2 port=$3 host=$4 sysfs=$5 idx=$6
+  local base="$sysfs/class/infiniband/$dev/ports/$port"
+  local type gid hexip
+  type=$(cat "$base/gid_attrs/types/$idx" 2>/dev/null || true)
+  gid=$(cat "$base/gids/$idx" 2>/dev/null || true)
+  hexip=$(printf '%s' "$host" | awk -F. '{printf "%02x%02x:%02x%02x", $1, $2, $3, $4}')
+  if [[ $type != "RoCE v2 IPv4"* || ${gid,,} != *"$hexip" ]]; then
+    lwd_warn "$role: pinned gid index $idx on $dev is type='${type:-<none>}' gid='${gid:-<none>}', not the RoCE v2 IPv4 GID of $host"
+    lwd_warn "$role: check $base/gid_attrs/types/ and $base/gids/, then fix LWD_${role^^}_UCX_IB_GID_INDEX (still using $idx)"
+  fi
+}
+
 # UCX configuration of one host: RoCE when available, TCP otherwise.
 lwd_ucx_env() {
   local role=$1 host=$2 nic=$3
   local sysfs=$LWD_SYSFS_ROOT
   local port=$LWD_UCX_IB_PORT
-  local explicit dev gid
+  local explicit pinned dev gid
   case $role in
-    edge) explicit=$LWD_UCX_NET_DEVICES_EDGE ;;
-    cloud) explicit=$LWD_UCX_NET_DEVICES_CLOUD ;;
+    edge)
+      explicit=$LWD_UCX_NET_DEVICES_EDGE
+      pinned=$LWD_EDGE_UCX_IB_GID_INDEX
+      ;;
+    cloud)
+      explicit=$LWD_UCX_NET_DEVICES_CLOUD
+      pinned=$LWD_CLOUD_UCX_IB_GID_INDEX
+      ;;
     *) lwd_error "lwd_ucx_env: role must be edge or cloud, got $role"; return 2 ;;
   esac
   explicit="${explicit:-${UCX_NET_DEVICES:-}}"
@@ -277,14 +305,17 @@ lwd_ucx_env() {
   if [[ -n $explicit ]]; then
     export UCX_TLS="${UCX_TLS:-rc_verbs,tcp,self}"
     export UCX_NET_DEVICES="$explicit"
-    export UCX_IB_GID_INDEX="${UCX_IB_GID_INDEX:-$LWD_UCX_IB_GID_INDEX}"
+    export UCX_IB_GID_INDEX="${UCX_IB_GID_INDEX:-${pinned:-$LWD_UCX_IB_GID_INDEX}}"
     export UCX_IB_MTU="${UCX_IB_MTU:-1024}"
-    lwd_info "$role: UCX_NET_DEVICES=$explicit (explicit override)"
+    lwd_info "$role: UCX_NET_DEVICES=$explicit gid_index=$UCX_IB_GID_INDEX (explicit override)"
     return 0
   fi
 
   if dev=$(lwd_find_roce_device "$nic" "$sysfs"); then
-    if gid=$(lwd_find_gid_index "$dev" "$port" "$host" "$sysfs"); then
+    if [[ -n $pinned ]]; then
+      export UCX_IB_GID_INDEX="$pinned"
+      lwd_warn_unexpected_gid "$role" "$dev" "$port" "$host" "$sysfs" "$pinned"
+    elif gid=$(lwd_find_gid_index "$dev" "$port" "$host" "$sysfs"); then
       export UCX_IB_GID_INDEX="$gid"
     else
       export UCX_IB_GID_INDEX="$LWD_UCX_IB_GID_INDEX"
@@ -567,6 +598,7 @@ names = (
     "UCX_NET_DEVICES", "UCX_IB_GID_INDEX", "UCX_IB_MTU", "UCX_RNDV_THRESH",
     "UCX_RNDV_SCHEME", "UCX_PROTO_ENABLE", "UCX_IB_NUM_PATHS",
     "UCX_MAX_RNDV_LANES", "LWD_UCX_LIB_DIR", "LD_LIBRARY_PATH", "LD_PRELOAD",
+    "LWD_EDGE_UCX_IB_GID_INDEX", "LWD_CLOUD_UCX_IB_GID_INDEX",
 )
 print(json.dumps({
     "command": sys.argv[1:],

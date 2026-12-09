@@ -95,21 +95,30 @@ bash edge.sh --dry-run
 
 `--block-size`、TP、图模式等**不参与**这项比对，两端可以不同（本包就是边端 TP=1、云端 TP=8）。
 
-## 6. RoCE / TCP 的自动选择
+## 6. RoCE / TCP 的选择与 GID
 
 `env.sh` 的 `lwd_ucx_env` 按下面的顺序决定本机的数据面配置：
 
 1. `LWD_UCX_TCP_ONLY=1` → 固定 TCP（`UCX_TLS=tcp,self`，`UCX_NET_DEVICES=<本机网卡>`）；
 2. `LWD_UCX_NET_DEVICES_EDGE` / `LWD_UCX_NET_DEVICES_CLOUD` 非空 → 直接用你给的值（`rc_verbs,tcp,self`）；
-3. 自动探测：`/sys/class/infiniband/*/device/net/<网卡>` 能找到本机数据网卡对应的 IB 设备（否则按已验证主机上的"同号规则"试 `rocep<网卡后缀>`），且 `ports/1/state` 为 `ACTIVE` → 走 RoCE，`UCX_NET_DEVICES=<ibdev>:1,<网卡>`；GID index 取"类型为 RoCE v2 IPv4 且值等于本机 IP"的那一项；
-4. 探测不到 → **打印 WARNING 并退化到 TCP**。
+3. 找 RoCE 设备：`/sys/class/infiniband/*/device/net/<网卡>` 能找到本机数据网卡对应的 IB 设备（否则按已验证主机上的"同号规则"试 `rocep<网卡后缀>`），且 `ports/1/state` 为 `ACTIVE` → 走 RoCE，`UCX_NET_DEVICES=<ibdev>:1,<网卡>`；
+4. 找不到 RoCE 设备 → **打印 WARNING 并退化到 TCP**。
+
+**GID index 按主机固定**（在两台机器的 GID 表上核对过：承载本机 IP 的 RoCE v2 IPv4 GID，150 是 **10**，243 是 **1**）：
+
+| 变量 | 默认 | 行为 |
+| --- | --- | --- |
+| `LWD_EDGE_UCX_IB_GID_INDEX` | `10` | 非空 → 直接用；启动时会核对它是不是"本机 IP 的 RoCE v2 IPv4"，不是就打 WARNING（仍按你给的值用） |
+| `LWD_CLOUD_UCX_IB_GID_INDEX` | `1` | 同上 |
+| （置空） | — | 回到自动探测：取第一个"类型 RoCE v2 IPv4 且值等于本机 IP"的 index；探测不到再回落 `LWD_UCX_IB_GID_INDEX`（5，194/195/17/231 上验证过的值） |
 
 两端可以落在不同传输上（UCX 逐链路协商），所以一台机器没有 RoCE 不会影响另一台。
-GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/231 上验证过的值）。
 
-> 本包的 RoCE 探测逻辑只在**假 sysfs 树**上验证过（见 §9），没有在 150/243 真机上跑过。
+> 本包的 RoCE 设备探测与 GID 核对只在**假 sysfs 树**上验证过（见 §9），没有在 150/243 真机上跑过。
 > 真机若报 `ucp_init_version failed` / 链路握手失败，先用 `LWD_UCX_TCP_ONLY=1` 排除传输问题，再用
-> `LWD_UCX_NET_DEVICES_EDGE='roceXXX:1,enp131s0f0'`、`LWD_UCX_IB_GID_INDEX=<n>` 固定设备与 GID。
+> `LWD_UCX_NET_DEVICES_EDGE='roceXXX:1,enp131s0f0'`、`LWD_EDGE_UCX_IB_GID_INDEX=<n>` 固定设备与 GID。
+> 想确认实际走的是 TCP 还是 RDMA，看启动行 `[lwd] ... RoCE data plane: ...` / `falling back to TCP`，
+> 再配合 `/sys/class/infiniband/<dev>/ports/1/counters/port_{xmit,rcv}_data` 在发请求时是否增长来判断（配置 ≠ 实际）。
 
 ## 7. 相对已验证 PD 包的差异
 
@@ -182,10 +191,12 @@ GID 探测失败时回落到 `LWD_UCX_IB_GID_INDEX`（默认 5，即 194/195/17/
 | --- | --- | --- |
 | 脚本语法 | `bash -n` × 4 | 全部通过 |
 | 拓扑合法性 | `check_topology.sh`（直接跑上游 `vllm/config/lwd/topology.py`） | PASS，`digest=2066bf66978e960b`（工作区代码更新后，与 243 上打印的一致）；边端无端口、云端 `ctrl=6100 data=7200`、`ranks` 为空、`stage_role` 为空 |
-| 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 37 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 未设置、`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000`；边端 argv 的模型是 `/home/weight/...`、云端是 `/weight/...`；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto）；云端 argv 为 `--host 127.0.0.1 --port 9070`，`LWD_CLOUD_HEADLESS=1` 时才换成 `--headless` |
-| RoCE 探测 | 用假 sysfs 树（`rocep131s0f0` / `rocep145s0f0`，state=ACTIVE，GID 表含本机 IP） | 正确得到 `UCX_NET_DEVICES=rocep131s0f0:1,enp131s0f0`、`UCX_IB_GID_INDEX=3` |
+| 命令行/环境 | `bash cloud.sh --dry-run`、`bash edge.sh --dry-run` | 输出完整 argv 与 39 个环境变量；`VLLM_USE_V2_MODEL_RUNNER` 未设置、`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=3000`；边端 argv 的模型是 `/home/weight/...`、云端是 `/weight/...`；边端 `--safetensors-load-strategy lazy`，云端无该参数（默认 auto）；云端 argv 为 `--host 127.0.0.1 --port 9070` + `--kv-cache-dtype fp8`，`LWD_CLOUD_HEADLESS=1` 时才换成 `--headless` |
+| RoCE 设备探测 | 假 sysfs 树（`rocep131s0f0` / `rocep145s0f0`，state=ACTIVE） | 正确得到 `UCX_NET_DEVICES=rocep131s0f0:1,enp131s0f0` / `rocep145s0f0:1,enp145s0f0` |
+| GID 固定值 | 假 sysfs 里把本机 IP 的 RoCE v2 IPv4 GID 放在 150→index 10、243→index 1 | 默认分别得到 `UCX_IB_GID_INDEX=10` / `1`，无告警 |
+| GID 值不对 | 把 150 的固定值改成 index 3（GID 表里是别的 IP） | WARNING 打印实际 type/GID 与查看路径，仍按给定值使用 |
+| GID 自动探测 | 把固定值置空 | 自动找到 index 10（与固定值一致） |
 | TCP 退化 | 假 sysfs 无 IB 设备 / `LWD_UCX_TCP_ONLY=1` | 两条路径都得到 `UCX_TLS=tcp,self` + `UCX_NET_DEVICES=<网卡>` 并打印 WARNING |
-| GID 回退 | 把主机 IP 改成 GID 表里没有的地址 | WARNING + 回落到 `gid index 5` |
 | 云端监听等待 | 本机起两个 TCP 监听模拟 6100/7200 | 成功路径立即放行；端口不通时 3s 后 `exit 7` 并给出提示；`LWD_SKIP_CLOUD_WAIT=1` 直接跳过 |
 
 **没有做的**（需要真机）：NPU 上真正拉起、150/243 的 RoCE 设备名与 GID、FP8 权重在 8×96 GiB 上的显存余量、
@@ -206,7 +217,8 @@ DSV4 在非 PD LWD 下的端到端正确性（本仓现有包都是 Qwen3.6 的 
 | `LWD_ENABLE_MTP` | `0` | LWD 云端只有 `method=mtp` 的适配路径，且要求 checkpoint 带 `mtp.*` 与 `num_nextn_predict_layers`；0731 官方配方用的是 `dspark`，它在 LWD 下**没有**任何适配代码，所以首轮保持 0 |
 | `LWD_UCX_TCP_ONLY` | `0` | 1 = 固定 TCP |
 | `LWD_UCX_NET_DEVICES_EDGE` / `_CLOUD` | 空 | 显式指定 `UCX_NET_DEVICES` |
-| `LWD_UCX_IB_GID_INDEX` | `5` | GID 自动探测失败时的回退值 |
+| `LWD_EDGE_UCX_IB_GID_INDEX` / `LWD_CLOUD_UCX_IB_GID_INDEX` | `10` / `1` | 两机实测的 RoCE v2 IPv4 GID index；置空则自动探测（§6） |
+| `LWD_UCX_IB_GID_INDEX` | `5` | 固定值与自动探测都拿不到时的最后回落（194/195/17/231 上验证过的值） |
 | `LWD_UCX_LIB_DIR` | `$CODEBASE_DIR/ucx/lib` | libucp 所在目录 |
 | `LWD_CLOUD_HCCL_EXPANSION_MODE` | `AIV` | 950DT 官方配方用 `CCU_SCHED`；首轮沿用所有已验证 LWD 包的 `AIV`，云端成为瓶颈后再切 |
 | `LWD_SKIP_CLOUD_WAIT` / `LWD_CLOUD_WAIT_S` | `0` / `1800` | 边端是否/多久等待云端监听 |
@@ -233,6 +245,7 @@ DSV4 在非 PD LWD 下的端到端正确性（本仓现有包都是 Qwen3.6 的 
 - **headless 起不来**（握手无人应答，§8.9），已退回"云端起 API server 但只绑回环"。
 - **第二次拉起走到图捕获时挂在稀疏注意力算子**：`ori_kv head dimension ... 512. It should be 608.`
   根因是漏了 `--kv-cache-dtype fp8`（950DT 上 `auto` 会混用 FP8 计划与 bf16 SWA 缓存），已补上，§8.10 有完整证据链。
+- **RoCE GID index 实测值**：150 是 `10`、243 是 `1`（承载本机 IP 的 RoCE v2 IPv4 GID），已按主机固定在 `env.sh`，见 §6。
 - 边端（150）尚未拉起；RoCE 设备名/GID、`tid2eid` 表、显存余量都还没有真机结论。
 
 ## 12. 两仓代码更新后的核对（2026-12-09）
