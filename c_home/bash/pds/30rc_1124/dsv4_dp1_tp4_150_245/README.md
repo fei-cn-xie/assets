@@ -73,7 +73,9 @@ curl -s http://76.76.26.150:9060/v1/chat/completions \
   -d '{"model":"dsv4","messages":[{"role":"user","content":"你好"}],"max_tokens":32}'
 ```
 
-`--dry-run` 只打印将要执行的命令行与关键环境变量：`bash cloud_p.sh --dry-run`。
+`--dry-run` 只打印将要执行的命令行与关键环境变量，并把其中所有 JSON 参数（`--kv-transfer-config`、
+`--additional-config`、`--attention-config`、`--compilation-config`、`--speculative-config`）真正解析一遍，
+格式不对时直接以退出码 2 失败：`bash cloud_p.sh --dry-run`。
 
 ## 4. 与两个参考包的关系
 
@@ -85,7 +87,7 @@ DeepSeek‑V4 相关参数与主机侧逻辑取自 `../../../base/lwd_dp1_tp8_15
 | 拓扑 | `lwd_cluster` + PD | `single_instance`，无 PD | `lwd_cluster` + PD | 边云式 PD |
 | 云端卡 | P `0,1` / D `2,3`，TP=2 | 单云 `0‑7`，TP=8 | P `0‑3` / D `4‑7`，TP=4 | 官方 950DT 单机 PD 配方对 0731 就是 4+4 |
 | KV 搬运 | MooncakeConnectorV1 | 无 | **MooncakeHybridConnector** | DSV4 的 PD e2e 配置与 A2/A3 官方配方都用它，且它认 LWD 的 handoff；V2 不能用（见 §5.11）；V1 可作退路 |
-| `up_buffer_size` | 256 | 省略（按模型推导） | **512** | PD 必须显式；DSV4 在 8192 token 下的自动值约 128‑288 MiB，512 留足余量；`check_topology.sh` 会按本机 `config.json` 打印精确值 |
+| `up_buffer_size` | 256 | 省略（按模型推导） | **512** | PD 必须显式；0731 权重实测 `hidden=4096`、hash 层 3、top‑k 6，8192 token 下自动值是 128 MiB，512 是 4 倍余量；`check_topology.sh` 会按本机 `config.json` 打印精确值 |
 | host 传输 | `sidecar` | `in_process` | `sidecar` | 与参考的 PD 包一致；换 `in_process` 只需改拓扑里一个词（**两端同改**） |
 | 前缀缓存 | 默认开 | 显式开 | 三方显式开 | PD 下云端"前缀缓存 + KV connector"的限制被解除（`lwd_cloud_engine.py:119-131`） |
 | `--kv-cache-dtype` | 无 | 云端 `fp8` | P、D 都 `fp8` | P/D 的 KV dtype 必须一致，搬运过来才能直接用；边端不能加 |

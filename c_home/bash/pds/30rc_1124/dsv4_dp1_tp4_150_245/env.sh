@@ -668,7 +668,7 @@ lwd_kv_args() {
       ;;
     *) lwd_error "lwd_kv_args: role must be prefill or decode, got $role"; return 2 ;;
     esac
-  LWD_KV_ARGS=(--kv-transfer-config '{"kv_connector":"'"$LWD_KV_CONNECTOR"'","kv_role":"'"$kv_role"'","kv_port":'"$kv_port"',"kv_connector_extra_config":{"prefill":{"dp_size":'"$LWD_CLOUD_DP"',"tp_size":'"$LWD_CLOUD_TP"'},"decode":{"dp_size":'"$LWD_CLOUD_DP"',"tp_size":'"$LWD_CLOUD_TP"'}}}}')
+  LWD_KV_ARGS=(--kv-transfer-config '{"kv_connector":"'"$LWD_KV_CONNECTOR"'","kv_role":"'"$kv_role"'","kv_port":'"$kv_port"',"kv_connector_extra_config":{"prefill":{"dp_size":'"$LWD_CLOUD_DP"',"tp_size":'"$LWD_CLOUD_TP"'},"decode":{"dp_size":'"$LWD_CLOUD_DP"',"tp_size":'"$LWD_CLOUD_TP"'}}}')
 }
 
 # Edge-only flags.
@@ -697,6 +697,25 @@ import json
 import os
 import sys
 
+# The JSON-valued flags are assembled from shell pieces, so a stray brace only
+# shows up when vLLM parses them. Parse them here: a dry run that prints them
+# without validating them is exactly how such a typo gets through.
+argv = sys.argv[1:]
+for index, flag in enumerate(argv[:-1]):
+    if flag not in (
+        "--additional-config",
+        "--attention-config",
+        "--compilation-config",
+        "--kv-transfer-config",
+        "--speculative-config",
+    ):
+        continue
+    try:
+        json.loads(argv[index + 1])
+    except ValueError as exc:
+        print("invalid JSON after %s: %s" % (flag, exc), file=sys.stderr)
+        sys.exit(2)
+
 names = (
     "CODEBASE_DIR", "PYTHONPATH", "LWD_TOPOLOGY", "LWD_EDGE_MODEL",
     "LWD_CLOUD_MODEL", "VLLM_HOST_IP", "MASTER_ADDR", "HCCL_IF_IP",
@@ -712,7 +731,7 @@ names = (
     "LWD_EDGE_UCX_IB_GID_INDEX", "LWD_CLOUD_UCX_IB_GID_INDEX",
 )
 print(json.dumps({
-    "command": sys.argv[1:],
+    "command": argv,
     "environment": {name: os.environ.get(name) for name in names},
 }, ensure_ascii=False, indent=2))
 PY

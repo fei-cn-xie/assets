@@ -37,13 +37,14 @@ deployment:
     # Shared capacity, not a scheduling token limit; PD rejects an omitted value
     # because the edge/P/D budgets are independent. One UP frame carries up to
     # max_num_batched_tokens rows of (hidden + 4 * hash_layers * top_k) bf16
-    # elements for deepseek_v4 (ucx_block_policy.py:51-66,142-144), i.e. the
-    # auto-derived size is 128..288 MiB for any plausible DSV4-Flash shape at
-    # 8192 tokens. 512 MiB stays above that with room to spare; check_topology.sh
-    # prints the exact auto value read from this host's checkpoint config.json.
-    # Host cost: 4 blocks x (up + down) per connection -> 4352 MiB on the edge
-    # (2 connections) and 2176 MiB per cloud engine, against the 64 GiB gate
-    # (lwd_host_channels.py:201-216).
+    # elements for deepseek_v4 (ucx_block_policy.py:51-66,142-144). This
+    # checkpoint reports hidden_size=4096, num_hash_layers=3 and
+    # num_experts_per_tok=6, so the auto-derived size is 128 MiB at 8192
+    # tokens; 512 MiB keeps 4x headroom for a larger max_num_batched_tokens.
+    # check_topology.sh prints the exact auto value read from this host's
+    # config.json. Host cost: 4 blocks x (up + down) per connection -> 4352 MiB
+    # on the edge (2 connections) and 2176 MiB per cloud engine, against the
+    # 64 GiB gate (lwd_host_channels.py:201-216).
     up_buffer_size: 512
     down_buffer_size: 32
     # sidecar = one transport daemon per host, spawned by the first engine
