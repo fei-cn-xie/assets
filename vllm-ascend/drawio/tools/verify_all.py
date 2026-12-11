@@ -1,7 +1,7 @@
 """One-command health check for every diagram set.
 
     cd assets/vllm-ascend/drawio/tools
-    python verify_all.py            # 结构 + 渲染 + 配色，全部 12 套
+    python verify_all.py            # 结构 + 渲染 + 配色，全部图册（glob 目录下所有 *.drawio）
     python verify_all.py --quick    # 只做结构与配色（跳过逐页渲染）
 
 Exit code 0 means every set passed every check.
