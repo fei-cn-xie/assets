@@ -79,11 +79,10 @@
 
 ---
 
-## 5. 自查与重生成
+## 5. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python mooncake/build.py                 # 重建 ../Mooncake原理与实现.drawio
 python checkdrawio.py ../Mooncake原理与实现.drawio
 python render_check.py ../Mooncake原理与实现.drawio -o /tmp/r --scale 0.8
 python color_audit.py ../Mooncake原理与实现.drawio      # 配色 + 图例 + 文案↔颜色一致性

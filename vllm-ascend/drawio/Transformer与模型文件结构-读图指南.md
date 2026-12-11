@@ -99,11 +99,10 @@
 
 ---
 
-## 5. 自查与重生成
+## 5. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python transformer/build.py                     # 重建 21 页成品
 python checkdrawio.py ../Transformer与模型文件结构.drawio
 python render_check.py ../Transformer与模型文件结构.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../Transformer与模型文件结构.drawio
@@ -126,12 +125,10 @@ python color_audit.py ../Transformer与模型文件结构.drawio
 
 ## 6. 数字的正确性怎么保证
 
-运行示例不是手写的，而是 `tools/transformer/ex.py` 里算出来的（`mm()` 做矩阵乘，页面直接引用结果）。
+运行示例不是手写的，而是生成脚本里算出来的（`mm()` 做矩阵乘，页面直接引用结果；脚本是一次性工具，未入仓）。
 所以：
 
 - ⑤ 的 R、⑥ 的 Q/K/V、⑦ 的 S、⑧ 的 P、⑨ 的 O、⑫ 的 H 全部**自洽**，
   手算任何一格都能对上；
 - ⑧ 的 softmax、⑬ 的三种温度概率，也是代码算的（`math.exp`），不是估的；
 - ⑪ 的 RMSNorm 例子特意选了 `[3,4,0,0]`（均方 6.25、RMS 2.5），因为能整除，方便你复算。
-
-想验证：`python -c "import ex; print(ex.S)"`（在 `tools/transformer/` 目录下）。

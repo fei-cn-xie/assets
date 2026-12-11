@@ -73,8 +73,7 @@
 
 ## 4. 配色（本套专用）
 
-色值全部来自 `tools/dg.py` 的调色板，但语义与「生命周期」那套不同，所以图例是本套自己的
-（`tools/mtpsrc/common.py` 的 `legend()`）：
+色值全部来自 `tools/dg.py` 的调色板，但语义与「生命周期」那套不同，所以图例是本套自己的：
 
 | 填色 | 含义 |
 | --- | --- |
@@ -108,18 +107,17 @@
 
 ---
 
-## 6. 自查与重生成
+## 6. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python mtpsrc/build.py                       # 重建 ../MTP原理与实现.drawio
 python checkdrawio.py ../MTP原理与实现.drawio
 python render_check.py ../MTP原理与实现.drawio -o /tmp/r --scale 0.8
 python color_audit.py ../MTP原理与实现.drawio
 python verify_all.py                         # 13 套一起跑
 ```
 
-页面源码在 `tools/mtpsrc/`：`common.py`（度量、盒子、表格、代码块、图例）与 `s1.py … s15.py`。
+生成脚本是一次性工具，未入仓（`assets/AGENTS.md` §6）；要改图直接在 draw.io 里改。
 
 ---
 

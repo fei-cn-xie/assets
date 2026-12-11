@@ -92,11 +92,10 @@
 
 ---
 
-## 6. 自查与重生成
+## 6. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python graph/build.py                    # 重建 ../vLLM图捕获.drawio（10 页）
 python checkdrawio.py ../vLLM图捕获.drawio
 python render_check.py ../vLLM图捕获.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../vLLM图捕获.drawio

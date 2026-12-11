@@ -70,11 +70,10 @@ vLLM 生命周期 / 进程与线程 / Mooncake / 图捕获（9+16+10+10 页）  
 
 ---
 
-## 5. 自查与重生成
+## 5. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python intro/build.py                    # 重建 ../vLLM入门-从训练到推理系统.drawio
 python checkdrawio.py ../vLLM入门-从训练到推理系统.drawio
 python render_check.py ../vLLM入门-从训练到推理系统.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../vLLM入门-从训练到推理系统.drawio

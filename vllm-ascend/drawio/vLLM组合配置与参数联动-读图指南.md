@@ -92,11 +92,10 @@ PD 分算力、Mooncake 花带宽、图捕获吃显存换形状固定、MTP 吃�
 
 ---
 
-## 7. 自查与重生成
+## 7. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python cfg/build.py                      # 重建 ../vLLM组合配置与参数联动.drawio
 python checkdrawio.py ../vLLM组合配置与参数联动.drawio
 python render_check.py ../vLLM组合配置与参数联动.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../vLLM组合配置与参数联动.drawio

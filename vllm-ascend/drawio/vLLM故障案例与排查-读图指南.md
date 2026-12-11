@@ -85,11 +85,10 @@
 
 ---
 
-## 6. 自查与重生成
+## 6. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python case/build.py                     # 重建 ../vLLM故障案例与排查.drawio
 python checkdrawio.py ../vLLM故障案例与排查.drawio
 python render_check.py ../vLLM故障案例与排查.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../vLLM故障案例与排查.drawio

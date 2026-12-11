@@ -88,11 +88,10 @@
 
 ---
 
-## 6. 自查与重生成
+## 6. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python mtp/build.py                      # 重建 ../vLLM的MTP与投机解码.drawio
 python checkdrawio.py ../vLLM的MTP与投机解码.drawio
 python render_check.py ../vLLM的MTP与投机解码.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../vLLM的MTP与投机解码.drawio

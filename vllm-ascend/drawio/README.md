@@ -1,7 +1,7 @@
 # drawio · 图解全集与画图规范
 
-本目录存放 **vllm / vllm-ascend 相关的端到端流程图**，以及生成、校验这些图的工具。
-目标是让下一个会话（人或 AI）不必重新踩坑：照着这里的规范与脚手架，直接产出**能打开、
+本目录存放 **vllm / vllm-ascend 相关的端到端流程图**，以及校验这些图的公共工具。
+目标是让下一个会话（人或 AI）不必重新踩坑：照着这里的规范，直接产出**能打开、
 能读、代码锚点可追溯**的多页 `.drawio`。
 
 ---
@@ -49,23 +49,10 @@
 | `vLLM训练侧与权重来源-读图指南.md` | 那 10 页的一页纸答案、**本仓事实 vs 通用知识的边界表**、三个易错点、量化实测 |
 | `vLLM故障案例与排查.drawio` | 10 页案例图（排障四步法 + 8 个真实复盘：图静默掉出 / TTFT 拆解 / 指标全零 / 级联故障 / 显存泄漏 / 槽位不归还 / 精度归因 / 代码缺陷 + 十条误导线索） |
 | `vLLM故障案例与排查-读图指南.md` | 那 10 页的八案例一句话根因、十条误导线索、三条纪律、**边界说明（哪些结论本仓标待定）** |
-| `学习地图.md` | **总纲**：十二套 136 页的阅读顺序、页间接口、三条快车道、自测题 |
+| `学习地图.md` | **总纲**：十三套 151 页的阅读顺序、页间接口、三条快车道、自测题 |
 | `README.md`（本文件） | 绘制规范 + 工具用法 + 新图 SOP |
-| `tools/` | 画布引擎、泳道引擎、格式器、三个校验器（结构 / 渲染 / 配色） |
-| `tools/pages/` | 生命周期那 9 页的**页面源码**（`p1.py … p9.py` + `build.py`） |
-| `tools/mooncake/` | Mooncake 那 10 页的**页面源码**（`m1.py … m10.py` + `build.py`） |
-| `tools/transformer/` | Transformer 那 21 页的**页面源码**（`t1.py … t21.py` + `ex.py` 运行示例 + `mth.py` 矩阵工具箱） |
-| `tools/proc/` | 进程/线程那 10 页的**页面源码**（`t1.py … t10.py` + `build.py` + `common.py`） |
-| `tools/graph/` | 图捕获那 10 页的**页面源码**（`g1.py … g10.py` + `build.py` + `common.py`） |
-| `tools/intro/` | 过渡图那 10 页的**页面源码**（`i1.py … i10.py` + `build.py` + `common.py`） |
-| `tools/mtp/` | MTP 那 10 页的**页面源码**（`x1.py … x10.py` + `build.py` + `common.py`） |
-| `tools/mtpsrc/` | MTP 源码级详解那 15 页的**页面源码**（`s1.py … s15.py` + `build.py` + `common.py`） |
-| `tools/cfg/` | 组合配置那 10 页的**页面源码**（`c1.py … c10.py` + `build.py` + `common.py`） |
-| `tools/train/` | 训练侧那 10 页的**页面源码**（`w1.py … w10.py` + `build.py` + `common.py`） |
-| `tools/case/` | 故障案例那 10 页的**页面源码**（`k1.py … k10.py` + `build.py` + `common.py`） |
-| `tools/moe/` | MoE 那 10 页的**页面源码**（`m1.py … m10.py` + `build.py` + `common.py`） |
-| `tools/ops/` | 昇腾算子层那 10 页的**页面源码**（`o1.py … o10.py` + `build.py` + `common.py`） |
-| `tools/verify_all.py` | 一次跑完 12 套的结构 / 渲染 / 配色校验 |
+| `tools/` | 公共工具：三个校验器（结构 / 渲染 / 配色）、画布引擎、泳道引擎、格式器；各套图的生成脚本是一次性工具，不入仓 |
+| `tools/verify_all.py` | 一次跑完 13 套的结构 / 渲染 / 配色校验 |
 
 ---
 
@@ -83,8 +70,7 @@
    **泳道用 `lane_roles=` 指定灰阶底色，泳道里的方框一律用中立沙色**（`fill_map` 映射到
    `neutral`）——方块和泳道同色会让整页糊成一片，`color_audit.py` 会专门检查这一条。
    `legend_bar()` 内部会临时清空该页的 `fill_map`，**保证图例在任何页面上都是规范色**。
-   （`MTP原理与实现` 这一套不含边云角色，用的是自己的图例函数 `mtpsrc/common.py: legend()`：
-   蓝=调度、橙=Target、绿=MTP 起草、黄=数据/KV、沙=中立、红=拒绝/硬限制；色值仍来自同一张调色板。）
+   （`MTP原理与实现` 这一套不含边云角色，用的是自己的图例：蓝=调度、橙=Target、绿=MTP 起草、黄=数据/KV、沙=中立、红=拒绝/硬限制；色值仍来自同一张调色板。）
 2. **每个节点都要带 `文件:行号`。** 图是给人顺着源码读的，没有锚点的框等于没写。
    锚点用 9px 灰字（`<font style="font-size:9px" color="#666666">`）。
 3. **交付前必须过三道校验**（见 §4）。只看"图能打开"不够：缺 `parent="1"` 时
@@ -92,39 +78,11 @@
 
 ---
 
-## 2. 版式：先选骨架，再填内容
+## 2. 版式
 
-| 版式 | 用在哪 | 工具入口 | 成品页 |
-| --- | --- | --- | --- |
-| **泳道时序** | 跨角色/跨进程的时间线（启动、请求、KV 交接） | `seq.Seq` | P02/P03/P05/P06/P07 |
-| **分组调用链** | 一条自上而下的调用栈 + 右栏注释 | `tools/pages/p4.py` 的 `group()` | P04 |
-| **部署/自由布局** | 谁在哪台机、几个进程、几条通道 | `page.box/edge/table` | P01 |
-| **表格 + 状态机** | 消息清单 + 若干个对象的状态迁移 | `dg.table()` + `p8._sm()` | P08 |
-| **多列对照** | 通用机制 vs LWD 改动 | `page.box` 三列 | P09 |
-
-泳道时序写法（最常用）：
-
-```python
-from dg import Doc, legend_bar
-from seq import Seq
-
-p = doc.page("10 新的一页", pw=2200)          # 页面尺寸后续会自动贴合内容
-s = Seq(p, lanes=[("cl", "客户端", "client"),
-                  ("e",  "边端", "edge"),
-                  ("c",  "云 P", "cloudp")],
-        lane_w=340, title="⑩ · 标题", subtitle="一句话说明这张图回答什么")
-
-s.phase("① 阶段名")                           # 横跨所有泳道的灰色阶段带
-s.msg("cl", "e", "HTTP 请求", mode="sync", role="http")
-s.step("e", "做什么", "文件/路径.py:行号", "补充说明（棕色小字）", role="edge")
-s.steps([("e", "左", "a.py:1", None, "edge", "box", True, None),
-         ("c", "右", "b.py:2", None, "cloudp", "box", True, None)])   # 同一时刻多个泳道
-s.note(("e", "c"), "跨泳道的解释文字", role="neutral")                # 便签
-s.gap(18)
-legend_bar(p, s._layout_rows(dry=True) + 44)   # 统一图例，按实际内容底部定位
-```
-
-`Seq` 会自动算高度并让页面贴合内容；**不要手写 x/y 去摆时序图的框**。
+图直接用 draw.io 打开编辑。泳道时序、分组调用链、表格 + 状态机这些版式由生成脚本算出坐标，
+而**生成脚本属于一次性工具，放在仓外，不入本仓**（见 `assets/AGENTS.md` §6「一次性工具不入仓」）。
+本目录只保留成品 `.drawio`、读图指南与公共校验工具。
 
 ---
 
@@ -145,20 +103,17 @@ legend_bar(p, s._layout_rows(dry=True) + 44)   # 统一图例，按实际内容�
 
 - 预览/截图/导出 PNG 用它：`start_session` → `load_diagram` → `screenshot_diagram` → `export_diagram`。
 - **MCP 导出的文件会被重新序列化**：属性变字典序、cell 顺序可能变化（会改变 z-order！）、
-  写成单行。所以：**只用它看图，不用它定稿**；定稿走 `pages/build.py`。
+  写成单行。所以：**只用它看图，不用它定稿**；定稿走生成脚本（仓外）或直接手改。
 - 预览 URL 里的 session id **必须带 `mcp-` 前缀**，否则页面报 `Invalid session id`。
 - MCP 的 `load_diagram(path=…)` 会替换整个文档，手改内容前先 `get_diagram` 备份。
 
 ---
 
-## 4. 四道校验（缺一不可）
+## 4. 三道校验（缺一不可）
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
 PY=python            # 需要 Pillow；字体用 C:\Windows\Fonts\msyh.ttc，缺了会退化
-
-# 0) 生成（同时跑版式断言：盒子重叠 / 边穿框 / 超出页面）
-$PY pages/build.py                       # 写回 ../vLLM生命周期-端到端.drawio
 
 # 1) 结构层：像不像 draw.io 自己存的文件
 $PY checkdrawio.py ../vLLM生命周期-端到端.drawio
@@ -170,11 +125,11 @@ $PY render_check.py ../vLLM生命周期-端到端.drawio -o /tmp/render --scale 
 # 3) 配色层：每页的填色/线色/图例是否符合调色板 + 是否"发白/与泳道同色"
 $PY color_audit.py ../vLLM生命周期-端到端.drawio
 
-# 一次跑完 12 套（结构 + 渲染 + 配色），最省事的自检：
+# 一次跑完 13 套（结构 + 渲染 + 配色），最省事的自检：
 $PY verify_all.py            # 想快一点加 --quick（跳过逐页渲染）
 ```
 
-四道都过 = 文件几何、可见性、文字、配色都正确。**要判断视觉效果，最后再用 MCP 截图看 1~2 页**
+三道都过 = 文件几何、可见性、文字、配色都正确。**要判断视觉效果，最后再用 MCP 截图看 1~2 页**
 （`screenshot_diagram`），不要靠猜。
 
 `color_audit.py` 会抓这几类问题，都是实际踩过的：
@@ -208,7 +163,7 @@ $PY verify_all.py            # 想快一点加 --quick（跳过逐页渲染）
 | `measure_h(title, anchor, extra, w)` | 与 `render_check.py` **同一套字体度量**，保证两边不打架 |
 | `table(page, x, y, cols, rows)` | 简易表格（首行表头） |
 | `legend_bar(page, y, extra_fill=, extra_line=)` | 全文件统一图例，**每页都要调** |
-| `validate(page)` | 版式断言（重叠 / 穿框 / 越界），`build.py` 自动跑 |
+| `validate(page)` | 版式断言（重叠 / 穿框 / 越界），生成脚本调用 |
 
 `seq.py`
 
@@ -224,17 +179,15 @@ $PY verify_all.py            # 想快一点加 --quick（跳过逐页渲染）
 
 ## 6. 新增一张图的 SOP
 
-1. **先定版式**（§2 的表），再动手；跨角色时间线一律泳道时序。
-2. 复制一页源码（`p3.py` 之类）→ 改名 → 在 `pages/build.py` 的 `PAGES` 里登记。
-3. 内容从代码来：`grep -n` 找锚点，**每个框至少一个 `文件:行号`**；不确定的写 `(未确认)`，
+1. **内容从代码来**：`grep -n` 找锚点，**每个框至少一个 `文件:行号`**；不确定的写 `(未确认)`，
    不要编。
-4. 跑 §4 三道校验，红了就改到绿。
-5. 用 MCP 截图看 1~2 页（排版目视），必要时只调 `lane_w` / `gap` / 文案长度。
-6. 更新 `vLLM生命周期-读图指南.md` 的页面清单（或新建一份同名 `*-读图指南.md`）。
-7. 提交：`docs: <一句话>`（单行、无 body），然后推送（`origin` 配了双推地址，推之前确认）。
+2. **生成脚本放仓外**：一次性工具不入本仓（`assets/AGENTS.md` §6），只把成品 `.drawio` 放进来。
+3. 跑 §4 的三道校验，红了就改到绿。
+4. 用 MCP 截图看 1~2 页（排版目视）。
+5. 新建或更新对应的 `*-读图指南.md`。
+6. 提交：`docs: <一句话>`（单行、无 body）；不推送，除非用户明确要求。
 
-**不要**用生成器去覆盖一张已经被手工改过的 `.drawio`：先 `git log -p` 看最后是生成器还是
-手改，再决定"重建"还是"接着手改"。
+**不要**用生成脚本去覆盖一张已经被手工改过的 `.drawio`。
 
 ---
 
@@ -243,7 +196,6 @@ $PY verify_all.py            # 想快一点加 --quick（跳过逐页渲染）
 | 想画的图 | 先读这些 |
 | --- | --- |
 | **vLLM 架构总览**（进程/线程/引擎分层） | `vllm/v1/engine/core.py`（EngineCore / EngineCoreProc）、`vllm/v1/executor/*`、`vllm/v1/engine/core_client.py`、`vllm/distributed/parallel_state.py` |
-| **MTP / 投机解码实现原理** | `vllm/config/speculative.py`、`vllm/v1/spec_decode/*`；昇腾侧 `vllm_ascend/worker/lwd_cloud_model/lwd_mtp_proposer.py`、`vllm_ascend/spec_decode/*`；`--speculative-config` 三份启动脚本 |
 | **Mooncake KV 传输原理** | `vllm-ascend/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py`（4300+ 行，块级 pull，非 layerwise）、`vllm/distributed/kv_transfer/kv_connector/v1/base.py` 的钩子契约、`cloud_p.sh/cloud_d.sh` 的 `--kv-transfer-config` |
 | **PD 分离数据面（UCX/UHC1 帧）** | `vllm/v1/lwd_comm/data_comm/{ucx_channel,ucx_link,ucx_pool,ucx_daemon,ucx_shm}.py`、`vllm_ascend/distributed/lwd_data_plane/host/{ucx_io,lwd_host_channels}.py` |
 | **前缀缓存 / hash 路由** | `vllm/v1/core/kv_cache_utils.py`、`vllm/v1/lwd_control/control_cloud_scheduler/lwd_prefix_cache.py`、`lwd_hash/lwd_hash_routing.py` |
@@ -259,4 +211,4 @@ $PY verify_all.py            # 想快一点加 --quick（跳过逐页渲染）
   字符宽度近似（`dg._char_w`），此时**必须**把 `render_check.py` 的溢出告警当准。
 - `render_check.py` 是"几何忠实"的近似渲染：不实现 draw.io 的正交路由、箭头样式细节，
   所以它能判"有没有、在哪、放不放得下"，**判不了线条绕得漂不漂亮**——那要靠 MCP 截图。
-- 页面里所有坐标都是算出来的；手工在 draw.io 里挪动后，生成器再跑就会覆盖。
+- 页面里所有坐标都是生成脚本算出来的；手工在 draw.io 里挪动后，脚本再跑就会覆盖。

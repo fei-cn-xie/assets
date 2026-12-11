@@ -90,11 +90,10 @@
 
 ---
 
-## 6. 自查与重生成
+## 6. 自查
 
 ```bash
 cd assets/vllm-ascend/drawio/tools
-python train/build.py                    # 重建 ../vLLM训练侧与权重来源.drawio
 python checkdrawio.py ../vLLM训练侧与权重来源.drawio
 python render_check.py ../vLLM训练侧与权重来源.drawio -o /tmp/r --scale 0.7
 python color_audit.py ../vLLM训练侧与权重来源.drawio
