@@ -77,8 +77,8 @@ def build(doc: Doc) -> None:
         "（llm_base_proposer.py:1568-1584）。",
     ], "fail") + 30
 
-    y = bridge(p, y, "本页交接：最后一页（⑫）是速查——文件索引、十个易错点、六道自测题，"
-                     "以及与其它图册的接口。") + 30
+    y = bridge(p, y, "本页交接：机制与指标讲完了。接下来三页是落地——⑫ 启动配置、⑬ 使用、⑭ 验证；"
+                     "最后一页（⑮）是速查。") + 30
     y = anchors(p, y, [
         "统计与打印：vllm/v1/spec_decode/metrics.py:17-49、:74-137、:177-281；"
         "vllm/v1/metrics/loggers.py:223-224、:320、:1057-1060",

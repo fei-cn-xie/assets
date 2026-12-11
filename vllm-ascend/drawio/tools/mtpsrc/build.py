@@ -4,10 +4,11 @@
     python mtpsrc/build.py            # 写回 ../MTP原理与实现.drawio
     python mtpsrc/build.py out.drawio # 写到别处（试排版用）
 
-十二页：
+十五页：
   ① 概念  ② MTP 层结构  ③ 权重映射与共享  ④ 配置决策链
   ⑤ 代码架构  ⑥ 一次 step 的时序  ⑦ 起草器逻辑  ⑧ 验证（拒绝采样）
-  ⑨ KV 账本  ⑩ V1 / V2 两条路径  ⑪ 指标与调参  ⑫ 速查与自测
+  ⑨ KV 账本  ⑩ V1 / V2 两条路径  ⑪ 指标与调参
+  ⑫ 启动配置  ⑬ 使用  ⑭ 验证（怎么确认生效且没改结果）  ⑮ 速查与自测
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ for p in (TOOLS, HERE):
 import dg                      # noqa: E402
 import format as fmt           # noqa: E402
 
-PAGES = [f"s{i}" for i in range(1, 13)]
+PAGES = [f"s{i}" for i in range(1, 16)]
 DEFAULT_OUT = os.path.join(DRAWIO_DIR, "MTP原理与实现.drawio")
 
 

@@ -93,6 +93,17 @@ def note(p, x, y, w, text, role="neutral") -> int:
     return y + h
 
 
+def code(p, x, y, w, lines, role="code") -> int:
+    """等宽代码块（命令行 / 配置 / 日志）。每行一个 <br> 段，高度按行数算。
+
+    行宽由调用方保证：9px 等宽字形约 5px/字符，所以每行不超过 (w-20)/5 个字符。
+    """
+    body = "<br>".join(f'<font style="font-size:9px">{ln}</font>' for ln in lines)
+    h = int(len(lines) * 12 + 14)
+    p.box(x, y, w, h, body, "code", role)
+    return y + h
+
+
 def concl(p, y, text, w=W, role="neutral", x=X) -> int:
     h = int(text_h(text, w) + 14)
     p.box(x, y, w, h, text, "box", role)

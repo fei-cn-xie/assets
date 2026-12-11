@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<mxfile host="drawio" pages="12">
+<mxfile host="drawio" pages="15">
   <diagram id="pg0" name="① MTP 是什么">
     <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1576" pageHeight="1110" math="0" shadow="0">
       <root>
@@ -2551,7 +2551,7 @@
         <mxCell id="n27" value="&lt;b&gt;第五步：排障清单（按「先看什么」排序）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;① &lt;b&gt;没有 SpecDecoding metrics 这行日志&lt;/b&gt; → 草案根本没跑：查 --speculative-config，以及 drafter 是否创建（gpu_model_runner.py:629-704）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;② &lt;b&gt;接受长度 ≈ 1.0&lt;/b&gt; → 草案全被拒：看逐位置率；常见原因是采样参数不匹配（贪心 vs 随机）或 draft 与 target 权重不配套。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;③ &lt;b&gt;启动报 MTP 层权重缺失&lt;/b&gt; → 量化时丢了 MTP 层（deepseek_mtp.py:510-527）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;④ &lt;b&gt;K 改大后反而更慢&lt;/b&gt; → 验证成本 ×(1+K) 且接受率衰减；回退到 1~3。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;⑤ &lt;b&gt;显存 / 并发骤降&lt;/b&gt; → lookahead 槽 + draft KV group（见本页「多占什么」）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;⑥ &lt;b&gt;logits 出 NaN&lt;/b&gt; → shared_head.head 没被换成 target 的 lm_head（llm_base_proposer.py:1568-1584）。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
           <mxGeometry x="36" y="621" width="1424" height="107" as="geometry"/>
         </mxCell>
-        <mxCell id="n28" value="&lt;font style=&quot;font-size:10px&quot;&gt;本页交接：最后一页（⑫）是速查——文件索引、十个易错点、六道自测题，以及与其它图册的接口。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+        <mxCell id="n28" value="&lt;font style=&quot;font-size:10px&quot;&gt;本页交接：机制与指标讲完了。接下来三页是落地——⑫ 启动配置、⑬ 使用、⑭ 验证；最后一页（⑮）是速查。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
           <mxGeometry x="36" y="758" width="1424" height="27" as="geometry"/>
         </mxCell>
         <mxCell id="n29" value="&lt;b&gt;代码锚点（想自己去翻的时候用）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;统计与打印：vllm/v1/spec_decode/metrics.py:17-49、:74-137、:177-281；vllm/v1/metrics/loggers.py:223-224、:320、:1057-1060&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;调度器侧汇总：vllm/v1/core/sched/scheduler.py:2060-2066、:2862-2879&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;K 的约束与告警：vllm/config/speculative.py:1356-1365、:1471-1492&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;显存相关：vllm/config/vllm.py:633-658（lookahead）；vllm/v1/spec_decode/llm_base_proposer.py:1327-1347、:1698-1719（draft KV group）&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;draft 的图与 enforce_eager：vllm/v1/worker/gpu_model_runner.py:6202-6214（speculative_config.enforce_eager 只关 draft 的图）&lt;/font&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
@@ -2620,15 +2620,741 @@
       </root>
     </mxGraphModel>
   </diagram>
-  <diagram id="pg11" name="⑫ 速查与自测">
-    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1576" pageHeight="1016" math="0" shadow="0">
+  <diagram id="pg11" name="⑫ 启动配置">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1576" pageHeight="1451" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="t1" value="⑫ 速查：文件索引、易错点与自测" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="t1" value="⑫ 启动配置：开 MTP 到底要写什么" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=17;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="36" y="20" width="1500" height="28" as="geometry"/>
         </mxCell>
-        <mxCell id="t2" value="一句话：把前十一页压成一页——&lt;b&gt;哪个文件管什么、哪些地方最容易想错、能不能讲清楚&lt;/b&gt;。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+        <mxCell id="t2" value="一句话：&lt;b&gt;一个 JSON 就够&lt;/b&gt;——&lt;font style=&quot;font-size:9px&quot;&gt;--speculative-config '{&quot;method&quot;:&quot;mtp&quot;,&quot;num_speculative_tokens&quot;:K}'&lt;/font&gt;；其余字段都有默认，本仓部署只用了三个字段。但昇腾与 PD 上有几条&lt;b&gt;硬约束&lt;/b&gt;要一起配。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="36" y="50" width="1500" height="17" as="geometry"/>
+        </mxCell>
+        <mxCell id="t3" value="&lt;b&gt;第一步：最小启动（在线 / 离线）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="81" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n4" value="&lt;font style=&quot;font-size:9px&quot;&gt;# online: vllm serve (docs/features/speculative_decoding/mtp.md:62-68)&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;vllm serve XiaomiMiMo/MiMo-7B-Base \&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    --tensor-parallel-size 1 \&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    --speculative-config '{&quot;method&quot;:&quot;mtp&quot;,&quot;num_speculative_tokens&quot;:1}'&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;# legacy flags (exclusive with the same keys in JSON, arg_utils.py:1937-1950)&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;--spec-method mtp --spec-tokens 1&lt;/font&gt;" style="rounded=0;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=4;fontFamily=Courier New;fontSize=9;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="111" width="700" height="98" as="geometry"/>
+        </mxCell>
+        <mxCell id="n5" value="&lt;font style=&quot;font-size:9px&quot;&gt;# offline: LLM(...) (mtp.md:40-53)&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;llm = LLM(&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    model=&quot;XiaomiMiMo/MiMo-7B-Base&quot;,&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    tensor_parallel_size=1,&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    speculative_config={&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;        &quot;method&quot;: &quot;mtp&quot;,&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;        &quot;num_speculative_tokens&quot;: 1,&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    },&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;)&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;# '-' in JSON keys becomes '_' (arg_utils.py:1955-1957)&lt;/font&gt;" style="rounded=0;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=4;fontFamily=Courier New;fontSize=9;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="766" y="111" width="694" height="134" as="geometry"/>
+        </mxCell>
+        <mxCell id="t6" value="&lt;b&gt;第二步：字段速查（默认值都来自 speculative.py）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="259" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n7" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;字段&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="289" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n8" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;默认值&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="436" y="289" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n9" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;作用&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="626" y="289" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n10" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;位置（speculative.py）&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="289" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n11" value="&lt;font style=&quot;font-size:10px&quot;&gt;method&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="314" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n12" value="&lt;font style=&quot;font-size:10px&quot;&gt;None&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="314" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n13" value="&lt;font style=&quot;font-size:10px&quot;&gt;mtp；写 deepseek_mtp / qwen3_5_mtp 会被归一并告警&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="314" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n14" value="&lt;font style=&quot;font-size:10px&quot;&gt;:387、:1121-1125&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="314" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n15" value="&lt;font style=&quot;font-size:10px&quot;&gt;num_speculative_tokens&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="339" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n16" value="&lt;font style=&quot;font-size:10px&quot;&gt;None → 取 n_predict&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="339" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n17" value="&lt;font style=&quot;font-size:10px&quot;&gt;K：草案个数，必须 &gt; 0&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="339" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n18" value="&lt;font style=&quot;font-size:10px&quot;&gt;:381、:1471-1486&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="339" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n19" value="&lt;font style=&quot;font-size:10px&quot;&gt;model&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="364" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n20" value="&lt;font style=&quot;font-size:10px&quot;&gt;None → target 的权重目录&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="364" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n21" value="&lt;font style=&quot;font-size:10px&quot;&gt;只有 Gemma4 助手模型这类才需要单独给&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="364" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n22" value="&lt;font style=&quot;font-size:10px&quot;&gt;:384、:1127-1143&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="364" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n23" value="&lt;font style=&quot;font-size:10px&quot;&gt;enforce_eager&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="389" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n24" value="&lt;font style=&quot;font-size:10px&quot;&gt;None → 跟 target&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="389" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n25" value="&lt;font style=&quot;font-size:10px&quot;&gt;只关 draft 的图，target 照常走图&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="389" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n26" value="&lt;font style=&quot;font-size:10px&quot;&gt;:378-379&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="389" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n27" value="&lt;font style=&quot;font-size:10px&quot;&gt;disable_padded_drafter_batch&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="414" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n28" value="&lt;font style=&quot;font-size:10px&quot;&gt;False&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="414" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n29" value="&lt;font style=&quot;font-size:10px&quot;&gt;不补齐 draft 批 → 与异步调度、整图互斥&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="414" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n30" value="&lt;font style=&quot;font-size:10px&quot;&gt;:435-439&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="414" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n31" value="&lt;font style=&quot;font-size:10px&quot;&gt;draft_sample_method&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="439" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n32" value="&lt;font style=&quot;font-size:10px&quot;&gt;greedy&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="439" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n33" value="&lt;font style=&quot;font-size:10px&quot;&gt;probabilistic 才留 draft_probs（更占显存）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="439" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n34" value="&lt;font style=&quot;font-size:10px&quot;&gt;:588-594&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="439" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n35" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sample_method&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="464" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n36" value="&lt;font style=&quot;font-size:10px&quot;&gt;standard&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="464" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n37" value="&lt;font style=&quot;font-size:10px&quot;&gt;synthetic（按给定接受率）/ block（仅 V2）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="464" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n38" value="&lt;font style=&quot;font-size:10px&quot;&gt;:517-523&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="464" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n39" value="&lt;font style=&quot;font-size:10px&quot;&gt;synthetic_acceptance_rates / _length&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="489" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n40" value="&lt;font style=&quot;font-size:10px&quot;&gt;None&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="489" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n41" value="&lt;font style=&quot;font-size:10px&quot;&gt;synthetic 模式的逐位接受率 / 目标接受长度&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="489" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n42" value="&lt;font style=&quot;font-size:10px&quot;&gt;:525-537&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="489" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n43" value="&lt;font style=&quot;font-size:10px&quot;&gt;num_speculative_tokens_per_batch_size&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="514" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n44" value="&lt;font style=&quot;font-size:10px&quot;&gt;None&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="514" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n45" value="&lt;font style=&quot;font-size:10px&quot;&gt;动态 K：[[起, 止, K], …] 按并发档位选&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="514" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n46" value="&lt;font style=&quot;font-size:10px&quot;&gt;:479-484&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="514" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n47" value="&lt;font style=&quot;font-size:10px&quot;&gt;draft_tensor_parallel_size&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="539" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n48" value="&lt;font style=&quot;font-size:10px&quot;&gt;None → target TP&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="539" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n49" value="&lt;font style=&quot;font-size:10px&quot;&gt;只能是 1 或等于 target 的 TP&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="539" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n50" value="&lt;font style=&quot;font-size:10px&quot;&gt;:395-397、:1534-1540&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="539" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n51" value="&lt;font style=&quot;font-size:10px&quot;&gt;quantization / kv_cache_dtype / moe_backend / attention_backend&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="564" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n52" value="&lt;font style=&quot;font-size:10px&quot;&gt;None → 继承 target&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="564" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n53" value="&lt;font style=&quot;font-size:10px&quot;&gt;draft 侧的覆盖项&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="564" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n54" value="&lt;font style=&quot;font-size:10px&quot;&gt;:403-418&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="564" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n55" value="&lt;font style=&quot;font-size:10px&quot;&gt;index_share_for_mtp_iteration&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="589" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n56" value="&lt;font style=&quot;font-size:10px&quot;&gt;None → 读 checkpoint&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="589" width="190" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n57" value="&lt;font style=&quot;font-size:10px&quot;&gt;V3.2：step 1+ 复用 step 0 的稀疏索引&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="626" y="589" width="560" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n58" value="&lt;font style=&quot;font-size:10px&quot;&gt;:430-432&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1186" y="589" width="274" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="t59" value="&lt;b&gt;第三步：本仓部署脚本里的真实写法&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="628" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n60" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;场景&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="658" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n61" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;--speculative-config&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="286" y="658" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n62" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;出处（assets/…）&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="906" y="658" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n63" value="&lt;font style=&quot;font-size:10px&quot;&gt;云 P / 云 D（LWD PD）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="683" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n64" value="&lt;font style=&quot;font-size:10px&quot;&gt;{&quot;method&quot;:&quot;mtp&quot;,&quot;num_speculative_tokens&quot;:3,&quot;enforce_eager&quot;:true}&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="286" y="683" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n65" value="&lt;font style=&quot;font-size:10px&quot;&gt;c_home/bash/pds/30rc_1124/sidecar/cloud_{p,d}.sh:31、:30&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="906" y="683" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n66" value="&lt;font style=&quot;font-size:10px&quot;&gt;fix_1120 那套包&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="708" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n67" value="&lt;font style=&quot;font-size:10px&quot;&gt;同上，K=1&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="286" y="708" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n68" value="&lt;font style=&quot;font-size:10px&quot;&gt;c_home/bash/pds/fix_1120/{prefill,decode}.sh:111&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="906" y="708" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n69" value="&lt;font style=&quot;font-size:10px&quot;&gt;Qwen3.5 系&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="733" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n70" value="&lt;font style=&quot;font-size:10px&quot;&gt;&quot;method&quot;:&quot;qwen3_5_mtp&quot;（启动时归一成 mtp 并告警）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="286" y="733" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n71" value="&lt;font style=&quot;font-size:10px&quot;&gt;c_home/bash/pds/30rc_1124/mooncake_pd_195/{prefill,decode}.sh:35-36&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="906" y="733" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n72" value="&lt;font style=&quot;font-size:10px&quot;&gt;单机集中式&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="758" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n73" value="&lt;font style=&quot;font-size:10px&quot;&gt;与 cloud_d 相同，去掉 LWD 与 Mooncake&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="286" y="758" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n74" value="&lt;font style=&quot;font-size:10px&quot;&gt;c_home/bash/base/centralized_195/serve.sh:40&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="906" y="758" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n75" value="&lt;font style=&quot;font-size:10px&quot;&gt;边端 edge&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="783" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n76" value="&lt;font style=&quot;font-size:10px&quot;&gt;不带 —— MTP 只在云侧跑&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="286" y="783" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n77" value="&lt;font style=&quot;font-size:10px&quot;&gt;c_home/bash/pds/30rc_1124/lwd_dp2_tp4_17_231/README.md:101-107&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="906" y="783" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n78" value="&lt;font style=&quot;font-size:10px&quot;&gt;要关掉&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="808" width="250" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n79" value="&lt;font style=&quot;font-size:10px&quot;&gt;删掉这一行即可&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="286" y="808" width="620" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n80" value="&lt;font style=&quot;font-size:10px&quot;&gt;c_home/bash/base/centralized_195/README.md:88&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="906" y="808" width="554" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n81" value="&lt;font style=&quot;font-size:9px&quot;&gt;# a real cloud-D launch command (c_home/bash/pds/30rc_1124/sidecar/cloud_d.sh:18-31, abridged)&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;python -m vllm.entrypoints.cli.main serve /home/weight/Qwen3.6-27B/ \&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;  --tensor-parallel-size 2 --max-model-len 65536 --max-num-seqs 128 --max-num-batched-tokens 8192 \&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;  --async-scheduling \&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;  --speculative-config '{&quot;method&quot;:&quot;mtp&quot;,&quot;num_speculative_tokens&quot;:3,&quot;enforce_eager&quot;:true}' \&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;  --compilation-config '{&quot;cudagraph_mode&quot;:&quot;FULL_DECODE_ONLY&quot;,&quot;cudagraph_capture_sizes&quot;:[4,8,...,100]}'&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;# graph buckets are multiples of K+1=4: 4,8,...,100 = decode batches of 1..25 requests&lt;/font&gt;" style="rounded=0;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=4;fontFamily=Courier New;fontSize=9;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="863" width="1424" height="98" as="geometry"/>
+        </mxCell>
+        <mxCell id="n82" value="&lt;b&gt;第四步：昇腾与 PD 上的四条硬约束（踩到会报错或掉性能）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;① &lt;b&gt;TND 布局 K+1 ≤ 16&lt;/b&gt;：昇腾 fused attention 的 TND 布局对 query 长度有上限，超了直接报错（vllm_ascend/attention/attention_v1.py:274-275，mla/sfa/dsa 同构）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;② &lt;b&gt;padded drafter 与整图互斥&lt;/b&gt;：disable_padded_drafter_batch=True 时直接 NotImplementedError（vllm_ascend/spec_decode/llm_base_proposer.py:348-355）；它还会关掉异步调度（vllm.py:1508-1516）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;③ &lt;b&gt;图桶要按 K+1 对齐&lt;/b&gt;：最大 decode 形状 = max_num_seqs × (1+K)；桶没覆盖就掉出整图，大 EP 下还可能缓冲溢出（vllm-ascend docs：graph_mode.md:306、release_notes.md:1453）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;④ &lt;b&gt;PD 两侧的 K&lt;/b&gt;：hybrid Mamba 模型要求 P/D 的 K 相等；其它模型建议 P=1、D≥1（vllm-ascend docs：pd_disaggregation_mooncake_multi_node.md:431-433、GLM5.md:1414-1415）。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1005" width="1424" height="81" as="geometry"/>
+        </mxCell>
+        <mxCell id="n83" value="&lt;font style=&quot;font-size:10px&quot;&gt;本页交接：配置写对了之后，请求侧怎么用？下一页（⑬）讲采样参数、结构化输出、异步调度与并发是怎么和 MTP 互相影响的。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1116" width="1424" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="n84" value="&lt;b&gt;代码锚点（想自己去翻的时候用）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;CLI 解析：vllm/engine/arg_utils.py:666、:1699-1701、:1929-1968&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;字段定义：vllm/config/speculative.py:374-598；校验与推导：:1121-1143、:1340-1365、:1471-1492、:1534-1540&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;官方文档：vllm/docs/features/speculative_decoding/mtp.md（:40-53 离线、:62-68 在线、:70-76 注意事项）；dynamic_speculative_decoding.md（:12-33 动态 K、:72-76 限制）&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;本仓部署：assets/c_home/bash/pds/30rc_1124/*/cloud_{p,d}.sh、assets/c_home/bash/base/centralized_195/serve.sh&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;昇腾约束：vllm-ascend/vllm_ascend/attention/attention_v1.py:274-275；vllm-ascend/vllm_ascend/spec_decode/llm_base_proposer.py:348-355；vllm-ascend/docs/source/user_guide/feature_guide/graph_mode.md:306、user_guide/release_notes.md:1453&lt;/font&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1173" width="1424" height="90" as="geometry"/>
+        </mxCell>
+        <mxCell id="n85" value="&lt;b&gt;一句话记住这一页：&lt;/b&gt;开 MTP = &lt;b&gt;一行 JSON（method + K）&lt;/b&gt;；本仓再加 &lt;b&gt;enforce_eager: true&lt;/b&gt; 让 draft 跑 eager、target 走整图。&lt;b&gt;昇腾上 K+1 ≤ 16、图桶按 K+1 对齐、PD 两侧 K 要协调&lt;/b&gt;——这三件事比 JSON 本身更容易踩坑。" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1293" width="1424" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t86" value="&lt;b&gt;图例&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1355" width="60" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="n87" value="调度 / 控制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="106" y="1352" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n88" value="Target 验证侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="310" y="1352" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n89" value="MTP 起草侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="514" y="1352" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n90" value="数据 / KV / 张量" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="718" y="1352" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n91" value="中立 / 通用" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="922" y="1352" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n92" value="拒绝 / 硬限制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="1352" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="e93" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#9673a6;fillColor=#9673a6;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="106" y="1399" as="sourcePoint"/>
+            <mxPoint x="162" y="1399" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t94" value="调度控制流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="168" y="1387" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e95" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#d6b656;fillColor=#d6b656;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="336" y="1399" as="sourcePoint"/>
+            <mxPoint x="392" y="1399" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t96" value="张量 / KV 数据流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="398" y="1387" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e97" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeColor=#666666;fillColor=#666666;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="566" y="1399" as="sourcePoint"/>
+            <mxPoint x="622" y="1399" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t98" value="普通调用" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="628" y="1387" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e99" value="" style="endArrow=open;html=1;rounded=0;dashed=1;fontSize=10;strokeColor=#666666;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="796" y="1399" as="sourcePoint"/>
+            <mxPoint x="852" y="1399" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t100" value="异步 / 回边" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="858" y="1387" width="160" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg12" name="⑬ 使用">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1576" pageHeight="1040" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="t1" value="⑬ 使用：请求侧怎么用、哪些东西会互相影响" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="20" width="1500" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t2" value="一句话：&lt;b&gt;请求侧完全无感&lt;/b&gt;——同一个 /v1/chat/completions，开不开 MTP 都一样；但采样参数、结构化输出、异步调度、并发与图桶会和 MTP 相互作用。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="36" y="50" width="1500" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="n3" value="&lt;b&gt;第一步：请求侧不需要改任何东西&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;prompt、max_tokens、stream、logprobs 照常；不需要在请求里声明「我要投机解码」。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;贪心（temperature=0）下，开 MTP 与不开 MTP 的 token 序列逐 token 相同&lt;/b&gt;——这是拒绝采样保证的（⑧ 页）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;流式输出照常，只是每个 step 可能一次吐多个 token；usage 里的 completion_tokens 是实际接受的个数。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="114" width="1424" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="t4" value="&lt;b&gt;第二步：采样参数与 MTP 的关系&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="196" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n5" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;参数&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="226" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n6" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;对草案&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="336" y="226" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n7" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;对验证 / target&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="716" y="226" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n8" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;位置&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="226" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n9" value="&lt;font style=&quot;font-size:10px&quot;&gt;temperature = 0&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="251" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n10" value="&lt;font style=&quot;font-size:10px&quot;&gt;草案取 argmax&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="251" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n11" value="&lt;font style=&quot;font-size:10px&quot;&gt;走贪心核：逐位比 target 的 argmax&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="716" y="251" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n12" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sampler.py:448-451、:760-761&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="251" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n13" value="&lt;font style=&quot;font-size:10px&quot;&gt;temperature &gt; 0&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="276" width="300" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n14" value="&lt;font style=&quot;font-size:10px&quot;&gt;草案仍取 argmax（默认 draft_sample_method=greedy，p_d 视作 one-hot）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="276" width="380" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n15" value="&lt;font style=&quot;font-size:10px&quot;&gt;走随机核：p_t / p_d ≥ u 才接受；被拒从残差补位&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="716" y="276" width="400" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n16" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sampler.py:864-877、:1054&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="276" width="344" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n17" value="&lt;font style=&quot;font-size:10px&quot;&gt;top_p / top_k&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="314" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n18" value="&lt;font style=&quot;font-size:10px&quot;&gt;不作用于草案&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="314" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n19" value="&lt;font style=&quot;font-size:10px&quot;&gt;作用于 target 的每个草案位与 bonus 位&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="716" y="314" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n20" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sampler.py:519-574；bonus :148-162&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="314" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n21" value="&lt;font style=&quot;font-size:10px&quot;&gt;penalties / bad_words / allowed_token_ids&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="339" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n22" value="&lt;font style=&quot;font-size:10px&quot;&gt;—&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="339" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n23" value="&lt;font style=&quot;font-size:10px&quot;&gt;按「已输出 + 草案前缀」逐行施加&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="716" y="339" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n24" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sampler.py:304-387（拼前缀 :389-404）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="339" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n25" value="&lt;font style=&quot;font-size:10px&quot;&gt;logprobs&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="364" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n26" value="&lt;font style=&quot;font-size:10px&quot;&gt;—&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="364" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n27" value="&lt;font style=&quot;font-size:10px&quot;&gt;被接受的 token 与 bonus 都给 logprobs&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="716" y="364" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n28" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sampler.py:202-211、:255-265&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="364" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n29" value="&lt;font style=&quot;font-size:10px&quot;&gt;draft_sample_method = probabilistic&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="389" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n30" value="&lt;font style=&quot;font-size:10px&quot;&gt;草案按温度采样并留下 draft_probs&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="389" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n31" value="&lt;font style=&quot;font-size:10px&quot;&gt;随机核用真实的 p_d（更准，但更占显存）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="716" y="389" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n32" value="&lt;font style=&quot;font-size:10px&quot;&gt;llm_base_proposer.py:261-264、:481-510&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="389" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="t33" value="&lt;b&gt;第三步：三个会互相影响的地方&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="428" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n34" value="&lt;b&gt;结构化输出（grammar）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;草案要过 validate_tokens；不合语法的草案被裁掉、用 -1 补齐。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;被裁掉的个数记入 num_invalid_spec_tokens，&lt;b&gt;不计入接受率的分母&lt;/b&gt;。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;scheduler.py:2489-2524、:2862&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="36" y="458" width="460" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="n35" value="&lt;b&gt;异步调度&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;MTP 属于 eagle 家族，所以 async_scheduling &lt;b&gt;默认就是开的&lt;/b&gt;。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;开了之后草案只在需要时才拷回 CPU；账本先乐观推进，再按真实接受数校正（⑨ 页）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;vllm.py:1483-1532；gpu_model_runner.py:4911-4917&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="518" y="458" width="460" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="n36" value="&lt;b&gt;并发、图桶与动态 K&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;每请求 1+K 行 → 最大 decode 批 = max_num_seqs × (1+K) 个 token；超过 max_num_batched_tokens 或图桶就掉出整图。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;并发波动大时可按档位动态选 K；DP&gt;1 时自动禁用。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;vllm.py:660-679；docs dynamic_speculative_decoding.md:12-33、:76&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="458" width="460" height="81" as="geometry"/>
+        </mxCell>
+        <mxCell id="n37" value="&lt;b&gt;第四步：什么时候该关掉（别硬撑）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;① &lt;b&gt;接受长度 ≈ 1.0&lt;/b&gt;：草案全被拒，白花一次前向（⑪ 页）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;② &lt;b&gt;显存吃紧&lt;/b&gt;：本仓实测去掉 MTP 能多出约 1 GiB KV（assets/c_home/bash/pds/30rc_1124/dp2_tp1_194_195/README.md:54）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;③ &lt;b&gt;对首 token 延迟敏感&lt;/b&gt;：昇腾文档建议 TTFT 敏感时调小 K 或直接去掉（vllm-ascend docs Qwen3.5-397B-A17B.md:326）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;④ &lt;b&gt;K 被 TND 上限拦住&lt;/b&gt;（K+1 ≤ 16）时别硬凑。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="36" y="583" width="1424" height="81" as="geometry"/>
+        </mxCell>
+        <mxCell id="n38" value="&lt;font style=&quot;font-size:10px&quot;&gt;本页交接：会配、会用了，最后一件事是「怎么证明它真的在跑、而且没改结果」。下一页（⑭）给三层验证法与四个可以照抄的配方。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="694" width="1424" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="n39" value="&lt;b&gt;代码锚点（想自己去翻的时候用）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;采样与验证：vllm/v1/sample/rejection_sampler.py:107-216（bonus :148-162）、:304-404（惩罚 / 禁用词）、:407-516（贪心 / 随机分流）、:519-574（temperature / top-k / top-p）&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;草案采样：vllm/v1/spec_decode/llm_base_proposer.py:261-264、:441-510&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;结构化输出：vllm/v1/core/sched/scheduler.py:2489-2524、:2862&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;异步调度默认值：vllm/config/vllm.py:1483-1532；草案拷贝 gpu_model_runner.py:4905-4955&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;1+K 与动态 K：vllm/config/vllm.py:660-679；vllm/v1/core/sched/scheduler.py:273-277、:1457-1460；vllm/docs/features/speculative_decoding/dynamic_speculative_decoding.md:12-33、:72-76&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;测试参考：vllm/tests/v1/spec_decode/test_mtp_structured_output.py、vllm/tests/v1/structured_output/test_scheduler_speculative_padding.py&lt;/font&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="751" width="1424" height="101" as="geometry"/>
+        </mxCell>
+        <mxCell id="n40" value="&lt;b&gt;一句话记住这一页：&lt;/b&gt;使用者不用改一行请求；&lt;b&gt;要留意的是采样参数怎么落到验证上&lt;/b&gt;（top_p / 惩罚只作用于 target 与 bonus），以及&lt;b&gt;并发上限、图桶、grammar 裁剪&lt;/b&gt;这三处会被 MTP 改写。" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="882" width="1424" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t41" value="&lt;b&gt;图例&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="944" width="60" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="n42" value="调度 / 控制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="106" y="941" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n43" value="Target 验证侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="310" y="941" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n44" value="MTP 起草侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="514" y="941" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n45" value="数据 / KV / 张量" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="718" y="941" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n46" value="中立 / 通用" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="922" y="941" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n47" value="拒绝 / 硬限制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="941" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="e48" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#9673a6;fillColor=#9673a6;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="106" y="988" as="sourcePoint"/>
+            <mxPoint x="162" y="988" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t49" value="调度控制流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="168" y="976" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e50" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#d6b656;fillColor=#d6b656;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="336" y="988" as="sourcePoint"/>
+            <mxPoint x="392" y="988" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t51" value="张量 / KV 数据流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="398" y="976" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e52" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeColor=#666666;fillColor=#666666;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="566" y="988" as="sourcePoint"/>
+            <mxPoint x="622" y="988" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t53" value="普通调用" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="628" y="976" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e54" value="" style="endArrow=open;html=1;rounded=0;dashed=1;fontSize=10;strokeColor=#666666;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="796" y="988" as="sourcePoint"/>
+            <mxPoint x="852" y="988" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t55" value="异步 / 回边" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="858" y="976" width="160" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg13" name="⑭ 验证">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1576" pageHeight="1470" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="t1" value="⑭ 验证：怎么确认它真的在跑、而且没改结果" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="20" width="1500" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t2" value="一句话：分三层——&lt;b&gt;跑了没有&lt;/b&gt;（启动日志 + 指标）、&lt;b&gt;接受得怎么样&lt;/b&gt;（接受长度与逐位置率）、&lt;b&gt;结果对不对&lt;/b&gt;（开 / 关对比 + 精度）。仓库里现成的测试就是这三层的标准答案。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="36" y="50" width="1500" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="t3" value="&lt;b&gt;第一步：三层验证（按顺序做）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="84" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n4" value="&lt;b&gt;L1 · 跑了没有&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;启动日志三件套：&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;· Detected MTP model. Sharing target model embedding weights…&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;· Shared target model lm_head with MTP shared_head.head.&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;· K&gt;1 的告警（同一层要跑多次）&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;运行日志：SpecDecoding metrics: Mean acceptance length: …&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;没有这行 = drafter 没跑，或日志被关。&lt;/b&gt;&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;llm_base_proposer.py:1478-1481、:1582-1584；speculative.py:1361-1365；metrics.py:120-136&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="36" y="114" width="460" height="134" as="geometry"/>
+        </mxCell>
+        <mxCell id="n5" value="&lt;b&gt;L2 · 接受得怎么样&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;平均接受长度 = 1 + 接受数 / 草案批次数（metrics.py:113-114）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;逐位置接受率看衰减；Prometheus 有四个指标（:177-281）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;读法：≈1.0 = 白开；K+1 = 理论上限；第 2 位就 &lt;0.3 就别加 K。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="518" y="114" width="460" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="n6" value="&lt;b&gt;L3 · 结果对不对&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;贪心：开 / 关 MTP 的 token 序列应&lt;b&gt;逐 token 相同&lt;/b&gt;。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;随机：分布相同（多次采样统计，或比 logprobs）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;精度：GSM8K 这类基准不低于不开 MTP 的基线。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;接受率高不等于结果对&lt;/b&gt;，两者要分开看。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="114" width="460" height="81" as="geometry"/>
+        </mxCell>
+        <mxCell id="t7" value="&lt;b&gt;第二步：四个可以照抄的验证配方&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="262" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n8" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;配方&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="292" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n9" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;怎么做&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="336" y="292" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n10" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;判据&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="736" y="292" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n11" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;出处&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="292" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n12" value="&lt;font style=&quot;font-size:10px&quot;&gt;① 强制全拒（最强的「没改结果」证据）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="317" width="300" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n13" value="&lt;font style=&quot;font-size:10px&quot;&gt;rejection_sample_method=&quot;synthetic&quot;，synthetic_acceptance_rates=[0.0]*K&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="317" width="400" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n14" value="&lt;font style=&quot;font-size:10px&quot;&gt;输出与不开 MTP 完全一致；num_drafts &gt; 0 且 accepted == 0&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="736" y="317" width="380" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n15" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/e2e/spec_decode/mtp/test_mtp.py:34-121&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="317" width="344" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n16" value="&lt;font style=&quot;font-size:10px&quot;&gt;② 开 / 关对比&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="355" width="300" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n17" value="&lt;font style=&quot;font-size:10px&quot;&gt;同一批 prompt、temperature=0，比 token_ids / text&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="355" width="400" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n18" value="&lt;font style=&quot;font-size:10px&quot;&gt;仓库口径：≥80% 的 prompt 完全一致，且 GSM8K 精度过阈值&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="736" y="355" width="380" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n19" value="&lt;font style=&quot;font-size:10px&quot;&gt;同文件 :152-253；tests/v1/e2e/spec_decode/utils.py:106-174&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="355" width="344" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n20" value="&lt;font style=&quot;font-size:10px&quot;&gt;③ 接受长度基线&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="380" width="300" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n21" value="&lt;font style=&quot;font-size:10px&quot;&gt;run_acceptance_length_eval（mt-bench / humaneval / gsm8k）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="380" width="400" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n22" value="&lt;font style=&quot;font-size:10px&quot;&gt;与期望接受长度对比（例：2.28 / 2.68 / 2.67）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="736" y="380" width="380" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n23" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/e2e/spec_decode/acceptance_rates/mtp_other/test_mtp.py:9-38&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="380" width="344" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n24" value="&lt;font style=&quot;font-size:10px&quot;&gt;④ 压测&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="418" width="300" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n25" value="&lt;font style=&quot;font-size:10px&quot;&gt;vllm bench serve / throughput / latency 对比开 / 关&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="336" y="418" width="400" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n26" value="&lt;font style=&quot;font-size:10px&quot;&gt;TTFT、TPOT、吞吐；一次只改一个设置&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="736" y="418" width="380" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n27" value="&lt;font style=&quot;font-size:10px&quot;&gt;vllm/entrypoints/cli/benchmark/main.py:41-46；昇腾 docs Qwen3.5-397B-A17B.md:1410&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="1116" y="418" width="344" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="n28" value="&lt;font style=&quot;font-size:9px&quot;&gt;# recipe 1: force-reject every draft -- the drafter runs, yet not one output token changes&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;speculative_config = {&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    &quot;method&quot;: &quot;mtp&quot;, &quot;num_speculative_tokens&quot;: 3,&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    &quot;rejection_sample_method&quot;: &quot;synthetic&quot;,&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;    &quot;synthetic_acceptance_rates&quot;: [0.0, 0.0, 0.0],   # every draft is rejected&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;}&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;# after the run (disable_log_stats=False is required to get the spec_decode metrics):&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;assert num_drafts &gt; 0 and num_draft_tokens &gt; 0      # the drafter did run&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;assert num_accepted_tokens == 0                     # nothing was accepted&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;assert spec_token_ids == ref_token_ids              # identical to the non-MTP run, token by token&lt;/font&gt;" style="rounded=0;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=4;fontFamily=Courier New;fontSize=9;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="486" width="1424" height="134" as="geometry"/>
+        </mxCell>
+        <mxCell id="t29" value="&lt;b&gt;第三步：仓库里现成的测试（改代码后跑这些）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="634" width="1300" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="n30" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;测什么&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="664" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n31" value="&lt;font style=&quot;font-size:10px&quot;&gt;&lt;b&gt;文件（vllm/…）&lt;/b&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="456" y="664" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n32" value="&lt;font style=&quot;font-size:10px&quot;&gt;拒绝采样核&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="689" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n33" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/sample/test_rejection_sampler.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="689" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n34" value="&lt;font style=&quot;font-size:10px&quot;&gt;MTP 起草器（加载、共享权重）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="714" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n35" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/spec_decode/test_mtp.py、test_llm_base_proposer.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="714" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n36" value="&lt;font style=&quot;font-size:10px&quot;&gt;结构化输出与 padding&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="739" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n37" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/spec_decode/test_mtp_structured_output.py、tests/v1/structured_output/test_scheduler_speculative_padding.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="739" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n38" value="&lt;font style=&quot;font-size:10px&quot;&gt;V2 speculator 与 V1 对照&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="764" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n39" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/spec_decode/test_speculators_correctness.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="764" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n40" value="&lt;font style=&quot;font-size:10px&quot;&gt;接受估计 / 自适应验证&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="789" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n41" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/spec_decode/test_acceptance_estimator.py、test_adaptive_verification.py、test_acceptance_length.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="789" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n42" value="&lt;font style=&quot;font-size:10px&quot;&gt;动态 K&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="814" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n43" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/spec_decode/test_dynamic_sd.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="814" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n44" value="&lt;font style=&quot;font-size:10px&quot;&gt;权重完整性校验&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="839" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n45" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/model_executor/model_loader/test_mtp_validation.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="839" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n46" value="&lt;font style=&quot;font-size:10px&quot;&gt;端到端（正确性 / 接受长度）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="864" width="420" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n47" value="&lt;font style=&quot;font-size:10px&quot;&gt;tests/v1/e2e/spec_decode/mtp/test_mtp.py、tests/v1/e2e/spec_decode/acceptance_rates/mtp_other/test_mtp.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="456" y="864" width="1004" height="25" as="geometry"/>
+        </mxCell>
+        <mxCell id="n48" value="&lt;font style=&quot;font-size:9px&quot;&gt;# run with uv + .venv, as required by vllm/AGENTS.md&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;.venv/bin/python -m pytest tests/v1/spec_decode tests/v1/sample/test_rejection_sampler.py -v&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot;&gt;.venv/bin/python -m pytest tests/v1/e2e/spec_decode/mtp/test_mtp.py -v      # needs a real accelerator&lt;/font&gt;" style="rounded=0;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=4;fontFamily=Courier New;fontSize=9;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="919" width="1424" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="n49" value="&lt;b&gt;第四步：「看起来没生效」怎么查&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;① &lt;b&gt;没有 SpecDecoding metrics 这行&lt;/b&gt; → disable_log_stats 是不是 True（测试里专门提示过，utils.py:181-185）；drafter 是否创建（只在最后一个 PP rank，gpu_model_runner.py:629-704）；是不是回退到了不支持的路径（vllm.py:723-727）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;② &lt;b&gt;接受长度 1.0&lt;/b&gt; → 采样参数不匹配、draft 与 target 权重不配套，或 K 太大。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;③ &lt;b&gt;贪心下输出与不开 MTP 不一致&lt;/b&gt; → 先确认没用 synthetic / probabilistic；再查 shared_head.head 是否换成了 target 的 lm_head（llm_base_proposer.py:1568-1584）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;④ &lt;b&gt;启动就报错&lt;/b&gt; → 回到 ④ 页的报错表与 ⑫ 页的硬约束。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1013" width="1424" height="81" as="geometry"/>
+        </mxCell>
+        <mxCell id="n50" value="&lt;font style=&quot;font-size:10px&quot;&gt;本页交接：验证做完，这一册就齐了。最后一页（⑮）是速查——文件索引、十个易错点、六道自测题，以及与其它图册的接口。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1124" width="1424" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="n51" value="&lt;b&gt;代码锚点（想自己去翻的时候用）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;端到端正确性：vllm/tests/v1/e2e/spec_decode/mtp/test_mtp.py:34-121（强制全拒）、:152-253（开/关对比）；vllm/tests/v1/e2e/spec_decode/utils.py:106-122（GSM8K）、:125-174（逐条比 text）、:177-186（取指标）&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;接受长度基线：vllm/tests/v1/e2e/spec_decode/acceptance_rates/mtp_other/test_mtp.py:9-38&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;启动日志：vllm/v1/spec_decode/llm_base_proposer.py:1478-1481、:1582-1584；vllm/config/speculative.py:1361-1365；vllm/config/vllm.py:723-727&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;运行指标：vllm/v1/spec_decode/metrics.py:107-136、:177-281；vllm/v1/metrics/loggers.py:223-224、:320、:1057-1059&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;压测入口：vllm/entrypoints/cli/benchmark/main.py:38-46（latency / serve / throughput / sweep / startup）&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#666666&quot;&gt;昇腾文档的口径：vllm-ascend/docs/source/tutorials/models/Qwen3.5-397B-A17B.md:1410（「接受率本身不能证明精度」）、:724（PD 两侧 MTP 设置保持一致）&lt;/font&gt;&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1181" width="1424" height="101" as="geometry"/>
+        </mxCell>
+        <mxCell id="n52" value="&lt;b&gt;一句话记住这一页：&lt;/b&gt;先看&lt;b&gt;有没有 metrics 日志&lt;/b&gt;（在跑），再看&lt;b&gt;接受长度&lt;/b&gt;（值不值），最后用&lt;b&gt;强制全拒 + 开/关对比&lt;/b&gt;证明结果没变。&lt;b&gt;接受率高只说明快，不说明对。&lt;/b&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1312" width="1424" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t53" value="&lt;b&gt;图例&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1374" width="60" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="n54" value="调度 / 控制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="106" y="1371" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n55" value="Target 验证侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="310" y="1371" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n56" value="MTP 起草侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="514" y="1371" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n57" value="数据 / KV / 张量" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="718" y="1371" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n58" value="中立 / 通用" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="922" y="1371" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n59" value="拒绝 / 硬限制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="1371" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="e60" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#9673a6;fillColor=#9673a6;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="106" y="1418" as="sourcePoint"/>
+            <mxPoint x="162" y="1418" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t61" value="调度控制流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="168" y="1406" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e62" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#d6b656;fillColor=#d6b656;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="336" y="1418" as="sourcePoint"/>
+            <mxPoint x="392" y="1418" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t63" value="张量 / KV 数据流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="398" y="1406" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e64" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeColor=#666666;fillColor=#666666;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="566" y="1418" as="sourcePoint"/>
+            <mxPoint x="622" y="1418" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t65" value="普通调用" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="628" y="1406" width="160" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="e66" value="" style="endArrow=open;html=1;rounded=0;dashed=1;fontSize=10;strokeColor=#666666;fontColor=#333333;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="796" y="1418" as="sourcePoint"/>
+            <mxPoint x="852" y="1418" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t67" value="异步 / 回边" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="858" y="1406" width="160" height="24" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="pg14" name="⑮ 速查与自测">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1576" pageHeight="1109" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="t1" value="⑮ 速查：文件索引、易错点与自测" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=17;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="20" width="1500" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t2" value="一句话：把前十四页压成一页——&lt;b&gt;哪个文件管什么、哪些地方最容易想错、能不能讲清楚&lt;/b&gt;。" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
           <mxGeometry x="36" y="50" width="1500" height="20" as="geometry"/>
         </mxCell>
         <mxCell id="t3" value="&lt;b&gt;第一步：文件索引（路径相对 vllm/）&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
@@ -2649,182 +3375,209 @@
         <mxCell id="n8" value="&lt;font style=&quot;font-size:11px&quot;&gt;MTP 的配置、识别与校验&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="140" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n9" value="&lt;font style=&quot;font-size:11px&quot;&gt;:37-65、:647-693、:1121-1143、:1340-1365、:1471-1492、:1944-1950&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n9" value="&lt;font style=&quot;font-size:11px&quot;&gt;:37-65、:374-598、:647-693、:1121-1143、:1340-1365、:1471-1492、:1944-1950&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="140" width="594" height="26" as="geometry"/>
         </mxCell>
         <mxCell id="n10" value="&lt;font style=&quot;font-size:11px&quot;&gt;config/vllm.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="166" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n11" value="&lt;font style=&quot;font-size:11px&quot;&gt;lookahead、1+K、V1/V2 选择&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n11" value="&lt;font style=&quot;font-size:11px&quot;&gt;lookahead、1+K、异步调度默认值、V1/V2 选择&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="166" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n12" value="&lt;font style=&quot;font-size:11px&quot;&gt;:633-679、:681-730、:2883-2904&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n12" value="&lt;font style=&quot;font-size:11px&quot;&gt;:633-679、:681-730、:1483-1532、:2883-2904&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="166" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n13" value="&lt;font style=&quot;font-size:11px&quot;&gt;model_executor/models/deepseek_mtp.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n13" value="&lt;font style=&quot;font-size:11px&quot;&gt;engine/arg_utils.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="192" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n14" value="&lt;font style=&quot;font-size:11px&quot;&gt;MTP 层结构、选层、权重加载&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n14" value="&lt;font style=&quot;font-size:11px&quot;&gt;命令行 → SpeculativeConfig&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="192" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n15" value="&lt;font style=&quot;font-size:11px&quot;&gt;:71-139、:142-231、:299-561&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n15" value="&lt;font style=&quot;font-size:11px&quot;&gt;:1699-1701、:1929-1968&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="192" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n16" value="&lt;font style=&quot;font-size:11px&quot;&gt;model_executor/models/utils.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n16" value="&lt;font style=&quot;font-size:11px&quot;&gt;model_executor/models/deepseek_mtp.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="218" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n17" value="&lt;font style=&quot;font-size:11px&quot;&gt;从权重名认出 MTP 层号&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n17" value="&lt;font style=&quot;font-size:11px&quot;&gt;MTP 层结构、选层、权重加载&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="218" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n18" value="&lt;font style=&quot;font-size:11px&quot;&gt;:543-568&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n18" value="&lt;font style=&quot;font-size:11px&quot;&gt;:71-139、:142-231、:299-561&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="218" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n19" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/spec_decode/llm_base_proposer.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n19" value="&lt;font style=&quot;font-size:11px&quot;&gt;model_executor/models/utils.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="244" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n20" value="&lt;font style=&quot;font-size:11px&quot;&gt;起草器（V1）：propose、输入准备、共享权重&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n20" value="&lt;font style=&quot;font-size:11px&quot;&gt;从权重名认出 MTP 层号&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="244" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n21" value="&lt;font style=&quot;font-size:11px&quot;&gt;:515-777、:820-857、:1104-1161、:1431-1613&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n21" value="&lt;font style=&quot;font-size:11px&quot;&gt;:543-568&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="244" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n22" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/spec_decode/metadata.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n22" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/spec_decode/llm_base_proposer.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="270" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n23" value="&lt;font style=&quot;font-size:11px&quot;&gt;SpecDecodeMetadata 的字段&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n23" value="&lt;font style=&quot;font-size:11px&quot;&gt;起草器（V1）：propose、输入准备、共享权重&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="270" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n24" value="&lt;font style=&quot;font-size:11px&quot;&gt;:9-27&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n24" value="&lt;font style=&quot;font-size:11px&quot;&gt;:261-264、:515-777、:820-857、:1104-1161、:1431-1613&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="270" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n25" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/sample/rejection_sampler.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n25" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/spec_decode/metadata.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="296" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n26" value="&lt;font style=&quot;font-size:11px&quot;&gt;拒绝采样：入口、两个 kernel、recovered&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n26" value="&lt;font style=&quot;font-size:11px&quot;&gt;SpecDecodeMetadata 的字段&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="296" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n27" value="&lt;font style=&quot;font-size:11px&quot;&gt;:107-216、:719-773、:822-893、:1020-1077&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n27" value="&lt;font style=&quot;font-size:11px&quot;&gt;:9-27&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="296" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n28" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/spec_decode/metrics.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n28" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/sample/rejection_sampler.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="322" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n29" value="&lt;font style=&quot;font-size:11px&quot;&gt;接受率统计、日志、Prometheus&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n29" value="&lt;font style=&quot;font-size:11px&quot;&gt;拒绝采样：入口、两个 kernel、recovered&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="322" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n30" value="&lt;font style=&quot;font-size:11px&quot;&gt;:17-136、:177-281&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n30" value="&lt;font style=&quot;font-size:11px&quot;&gt;:107-216、:304-404、:519-574、:719-773、:822-893、:1020-1077&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="322" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n31" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/core/sched/scheduler.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n31" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/spec_decode/metrics.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="36" y="348" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n32" value="&lt;font style=&quot;font-size:11px&quot;&gt;排 1+K 行、lookahead、回退、写回草案&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n32" value="&lt;font style=&quot;font-size:11px&quot;&gt;接受率统计、日志、Prometheus&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="436" y="348" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n33" value="&lt;font style=&quot;font-size:11px&quot;&gt;:663-681、:741-745、:823-839、:1063-1099、:2041-2066、:2468-2524&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+        <mxCell id="n33" value="&lt;font style=&quot;font-size:11px&quot;&gt;:17-136、:177-281&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
           <mxGeometry x="866" y="348" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n34" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/worker/gpu_model_runner.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="36" y="374" width="400" height="41" as="geometry"/>
+        <mxCell id="n34" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/core/sched/scheduler.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="374" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n35" value="&lt;font style=&quot;font-size:11px&quot;&gt;执行器（V1）：输入、索引、采样、起草、异步拷贝&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="436" y="374" width="430" height="41" as="geometry"/>
+        <mxCell id="n35" value="&lt;font style=&quot;font-size:11px&quot;&gt;排 1+K 行、lookahead、回退、写回草案&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="374" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n36" value="&lt;font style=&quot;font-size:11px&quot;&gt;:629-704、:1521-1533、:2196-2209、:2833-2906、:3669-3688、:4498-4499、:4625-4639、:4905-4955、:5020-5297&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="866" y="374" width="594" height="41" as="geometry"/>
+        <mxCell id="n36" value="&lt;font style=&quot;font-size:11px&quot;&gt;:663-681、:741-745、:823-839、:1063-1099、:2041-2066、:2468-2524&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="866" y="374" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n37" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/worker/gpu/model_runner.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="36" y="415" width="400" height="26" as="geometry"/>
+        <mxCell id="n37" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/worker/gpu_model_runner.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="400" width="400" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n38" value="&lt;font style=&quot;font-size:11px&quot;&gt;执行器（V2）：sample_tokens 内联起草&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="436" y="415" width="430" height="26" as="geometry"/>
+        <mxCell id="n38" value="&lt;font style=&quot;font-size:11px&quot;&gt;执行器（V1）：输入、索引、采样、起草、异步拷贝&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="400" width="430" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n39" value="&lt;font style=&quot;font-size:11px&quot;&gt;:277-279、:1552-1564、:1997-2181&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="866" y="415" width="594" height="26" as="geometry"/>
+        <mxCell id="n39" value="&lt;font style=&quot;font-size:11px&quot;&gt;:629-704、:1521-1533、:2196-2209、:2833-2906、:3669-3688、:4498-4499、:4625-4639、:4905-4955、:5020-5297&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="866" y="400" width="594" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n40" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/worker/gpu/spec_decode/*&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="36" y="441" width="400" height="41" as="geometry"/>
+        <mxCell id="n40" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/worker/gpu/model_runner.py&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="441" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n41" value="&lt;font style=&quot;font-size:11px&quot;&gt;V2 的 speculator 工厂、单/多模块、拒绝采样、估计器&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="436" y="441" width="430" height="41" as="geometry"/>
+        <mxCell id="n41" value="&lt;font style=&quot;font-size:11px&quot;&gt;执行器（V2）：sample_tokens 内联起草&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="441" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n42" value="&lt;font style=&quot;font-size:11px&quot;&gt;__init__.py:41-50；mtp/speculator.py:12-59；autoregressive/speculator.py:204-449；multi_module_mtp/speculator.py:27-455；rejection_sampler.py:287-328&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="866" y="441" width="594" height="41" as="geometry"/>
+        <mxCell id="n42" value="&lt;font style=&quot;font-size:11px&quot;&gt;:277-279、:1552-1564、:1997-2181&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="866" y="441" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="t43" value="&lt;b&gt;第二步：十个易错点&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="36" y="496" width="1300" height="22" as="geometry"/>
+        <mxCell id="n43" value="&lt;font style=&quot;font-size:11px&quot;&gt;v1/worker/gpu/spec_decode/*&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="467" width="400" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n44" value="&lt;b&gt;概念层（1~5）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;1. 「MTP 是训练技巧，推理无关」→ 推理期它就是 drafter。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;2. 「draft 用 target 的 KV」→ 共享的是 embedding / lm_head；KV 独立成组。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;3. 「被拒的 KV 要清理」→ 只退计数，下一轮同槽覆盖。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;4. 「K 越大越快」→ 逐位接受率衰减 + 验证成本线性上升。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;5. 「投机解码不占显存」→ lookahead 槽 + draft KV group + 缓冲。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
-          <mxGeometry x="36" y="526" width="700" height="94" as="geometry"/>
+        <mxCell id="n44" value="&lt;font style=&quot;font-size:11px&quot;&gt;V2 的 speculator 工厂、单/多模块、拒绝采样、估计器&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="467" width="430" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n45" value="&lt;b&gt;实现层（6~10）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;6. 「K=3 就是跑 3 层」→ V1 只跑第 0 层 K 次；V2 多模块才逐层。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;7. 「输出分布会变」→ 拒绝采样保证与 target 分布一致。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;8. 「bonus 是草案的一部分」→ bonus 只从 target 分布采。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;9. 「V2 是实验性所以默认关」→ 本仓默认 True（除非有 unsupported 特性）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;10. 「enforce_eager 对整个引擎生效」→ speculative_config.enforce_eager 只关 draft 的图。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
-          <mxGeometry x="766" y="526" width="694" height="94" as="geometry"/>
+        <mxCell id="n45" value="&lt;font style=&quot;font-size:11px&quot;&gt;__init__.py:41-50；mtp/speculator.py:12-59；autoregressive/speculator.py:204-449；multi_module_mtp/speculator.py:27-455；rejection_sampler.py:287-328&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="866" y="467" width="594" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n46" value="&lt;b&gt;第三步：六道自测题（能不看图答出来，就算读懂了）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;① 一次 step 里 target 算了 1+K 行，为什么产出最多是 K+1 个 token？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;② MTP 层 forward 的两份输入分别是什么？哪一份会回灌给下一步？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;③ checkpoint 里 MTP 层的层号从几开始？embedding 加载几份？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;④ K=4 而 checkpoint 只有 1 层 MTP，会报错吗？K=3 呢？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;⑤ 被拒位置的 KV 怎么处理？为什么这样是安全的？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;⑥ V1 与 V2 在「多层 MTP」上的差别是什么？&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="36" y="664" width="1424" height="107" as="geometry"/>
+        <mxCell id="n46" value="&lt;font style=&quot;font-size:11px&quot;&gt;docs/features/speculative_decoding/&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="508" width="400" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n47" value="&lt;font style=&quot;font-size:10px&quot;&gt;与其它图册的接口：概念、昇腾与 LWD 落地 →《vLLM的MTP与投机解码》；K+1 与图桶 →《vLLM图捕获》；MTP 块里的 MoE 层 →《vLLM的MoE与专家并行》；进程与线程 →《vLLM进程与线程》。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
-          <mxGeometry x="36" y="801" width="1424" height="27" as="geometry"/>
+        <mxCell id="n47" value="&lt;font style=&quot;font-size:11px&quot;&gt;官方用法：mtp.md（最小示例）、dynamic_speculative_decoding.md（动态 K）&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="508" width="430" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="n48" value="&lt;b&gt;一句话记住这一页：&lt;/b&gt;MTP 在 vLLM 里不是一个大模块，而是&lt;b&gt;一条穿过调度器、执行器、模型、采样器的「旁路」&lt;/b&gt;：配置多一个 method、调度多排 K 行、模型多一层、采样多一次拒绝采样、指标多一个接受长度。" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="36" y="858" width="1424" height="28" as="geometry"/>
+        <mxCell id="n48" value="&lt;font style=&quot;font-size:11px&quot;&gt;mtp.md:40-76；dynamic_speculative_decoding.md:12-33、:72-76&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="866" y="508" width="594" height="41" as="geometry"/>
         </mxCell>
-        <mxCell id="t49" value="&lt;b&gt;图例&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="36" y="920" width="60" height="20" as="geometry"/>
+        <mxCell id="n49" value="&lt;font style=&quot;font-size:11px&quot;&gt;tests/v1/e2e/spec_decode/&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="549" width="400" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n50" value="调度 / 控制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
-          <mxGeometry x="106" y="917" width="196" height="26" as="geometry"/>
+        <mxCell id="n50" value="&lt;font style=&quot;font-size:11px&quot;&gt;端到端正确性与接受长度基线&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="436" y="549" width="430" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n51" value="Target 验证侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
-          <mxGeometry x="310" y="917" width="196" height="26" as="geometry"/>
+        <mxCell id="n51" value="&lt;font style=&quot;font-size:11px&quot;&gt;mtp/test_mtp.py:34-253；acceptance_rates/mtp_other/test_mtp.py:9-38；utils.py:106-230&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="866" y="549" width="594" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="n52" value="MTP 起草侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
-          <mxGeometry x="514" y="917" width="196" height="26" as="geometry"/>
+        <mxCell id="t52" value="&lt;b&gt;第二步：十个易错点&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="589" width="1300" height="22" as="geometry"/>
         </mxCell>
-        <mxCell id="n53" value="数据 / KV / 张量" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
-          <mxGeometry x="718" y="917" width="196" height="26" as="geometry"/>
+        <mxCell id="n53" value="&lt;b&gt;概念层（1~5）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;1. 「MTP 是训练技巧，推理无关」→ 推理期它就是 drafter。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;2. 「draft 用 target 的 KV」→ 共享的是 embedding / lm_head；KV 独立成组。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;3. 「被拒的 KV 要清理」→ 只退计数，下一轮同槽覆盖。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;4. 「K 越大越快」→ 逐位接受率衰减 + 验证成本线性上升。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;5. 「投机解码不占显存」→ lookahead 槽 + draft KV group + 缓冲。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="36" y="619" width="700" height="94" as="geometry"/>
         </mxCell>
-        <mxCell id="n54" value="中立 / 通用" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
-          <mxGeometry x="922" y="917" width="196" height="26" as="geometry"/>
+        <mxCell id="n54" value="&lt;b&gt;实现层（6~10）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;6. 「K=3 就是跑 3 层」→ V1 只跑第 0 层 K 次；V2 多模块才逐层。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;7. 「输出分布会变」→ 拒绝采样保证与 target 分布一致。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;8. 「bonus 是草案的一部分」→ bonus 只从 target 分布采。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;9. 「V2 是实验性所以默认关」→ 本仓默认 True（除非有 unsupported 特性）。&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;10. 「enforce_eager 对整个引擎生效」→ speculative_config.enforce_eager 只关 draft 的图。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="766" y="619" width="694" height="94" as="geometry"/>
         </mxCell>
-        <mxCell id="n55" value="拒绝 / 硬限制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
-          <mxGeometry x="1126" y="917" width="196" height="26" as="geometry"/>
+        <mxCell id="n55" value="&lt;b&gt;第三步：六道自测题（能不看图答出来，就算读懂了）&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;① 一次 step 里 target 算了 1+K 行，为什么产出最多是 K+1 个 token？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;② MTP 层 forward 的两份输入分别是什么？哪一份会回灌给下一步？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;③ checkpoint 里 MTP 层的层号从几开始？embedding 加载几份？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;④ K=4 而 checkpoint 只有 1 层 MTP，会报错吗？K=3 呢？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;⑤ 被拒位置的 KV 怎么处理？为什么这样是安全的？&lt;/font&gt;&lt;br&gt;&lt;font style=&quot;font-size:10px&quot;&gt;⑥ 怎么用一条命令证明「MTP 在跑、但一个 token 都没改」？&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="757" width="1424" height="107" as="geometry"/>
         </mxCell>
-        <mxCell id="e56" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#9673a6;fillColor=#9673a6;fontColor=#333333;" edge="1" parent="1">
+        <mxCell id="n56" value="&lt;font style=&quot;font-size:10px&quot;&gt;与其它图册的接口：概念、昇腾与 LWD 落地 →《vLLM的MTP与投机解码》；K+1 与图桶 →《vLLM图捕获》；MTP 块里的 MoE 层 →《vLLM的MoE与专家并行》；进程与线程 →《vLLM进程与线程》。&lt;/font&gt;" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#e7e0d4;strokeColor=#b3a89c;" vertex="1" parent="1">
+          <mxGeometry x="36" y="894" width="1424" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="n57" value="&lt;b&gt;一句话记住这一页：&lt;/b&gt;MTP 在 vLLM 里不是一个大模块，而是&lt;b&gt;一条穿过调度器、执行器、模型、采样器的「旁路」&lt;/b&gt;：配置多一个 method、调度多排 K 行、模型多一层、采样多一次拒绝采样、指标多一个接受长度。" style="rounded=1;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=7;spacingRight=5;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="36" y="951" width="1424" height="28" as="geometry"/>
+        </mxCell>
+        <mxCell id="t58" value="&lt;b&gt;图例&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="36" y="1013" width="60" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="n59" value="调度 / 控制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="106" y="1010" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n60" value="Target 验证侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="310" y="1010" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n61" value="MTP 起草侧" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="514" y="1010" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n62" value="数据 / KV / 张量" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="718" y="1010" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n63" value="中立 / 通用" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#efe9dd;strokeColor=#a1887f;" vertex="1" parent="1">
+          <mxGeometry x="922" y="1010" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="n64" value="拒绝 / 硬限制" style="rounded=1;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=11;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="1010" width="196" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="e65" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#9673a6;fillColor=#9673a6;fontColor=#333333;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="106" y="964" as="sourcePoint"/>
-            <mxPoint x="162" y="964" as="targetPoint"/>
+            <mxPoint x="106" y="1057" as="sourcePoint"/>
+            <mxPoint x="162" y="1057" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="t57" value="调度控制流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
-          <mxGeometry x="168" y="952" width="160" height="24" as="geometry"/>
+        <mxCell id="t66" value="调度控制流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="168" y="1045" width="160" height="24" as="geometry"/>
         </mxCell>
-        <mxCell id="e58" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#d6b656;fillColor=#d6b656;fontColor=#333333;" edge="1" parent="1">
+        <mxCell id="e67" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeWidth=2;strokeColor=#d6b656;fillColor=#d6b656;fontColor=#333333;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="336" y="964" as="sourcePoint"/>
-            <mxPoint x="392" y="964" as="targetPoint"/>
+            <mxPoint x="336" y="1057" as="sourcePoint"/>
+            <mxPoint x="392" y="1057" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="t59" value="张量 / KV 数据流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
-          <mxGeometry x="398" y="952" width="160" height="24" as="geometry"/>
+        <mxCell id="t68" value="张量 / KV 数据流" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="398" y="1045" width="160" height="24" as="geometry"/>
         </mxCell>
-        <mxCell id="e60" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeColor=#666666;fillColor=#666666;fontColor=#333333;" edge="1" parent="1">
+        <mxCell id="e69" value="" style="endArrow=block;html=1;rounded=0;fontSize=10;strokeColor=#666666;fillColor=#666666;fontColor=#333333;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="566" y="964" as="sourcePoint"/>
-            <mxPoint x="622" y="964" as="targetPoint"/>
+            <mxPoint x="566" y="1057" as="sourcePoint"/>
+            <mxPoint x="622" y="1057" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="t61" value="普通调用" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
-          <mxGeometry x="628" y="952" width="160" height="24" as="geometry"/>
+        <mxCell id="t70" value="普通调用" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="628" y="1045" width="160" height="24" as="geometry"/>
         </mxCell>
-        <mxCell id="e62" value="" style="endArrow=open;html=1;rounded=0;dashed=1;fontSize=10;strokeColor=#666666;fontColor=#333333;" edge="1" parent="1">
+        <mxCell id="e71" value="" style="endArrow=open;html=1;rounded=0;dashed=1;fontSize=10;strokeColor=#666666;fontColor=#333333;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="796" y="964" as="sourcePoint"/>
-            <mxPoint x="852" y="964" as="targetPoint"/>
+            <mxPoint x="796" y="1057" as="sourcePoint"/>
+            <mxPoint x="852" y="1057" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="t63" value="异步 / 回边" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
-          <mxGeometry x="858" y="952" width="160" height="24" as="geometry"/>
+        <mxCell id="t72" value="异步 / 回边" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=11;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="858" y="1045" width="160" height="24" as="geometry"/>
         </mxCell>
       </root>
     </mxGraphModel>
