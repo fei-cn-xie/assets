@@ -1,0 +1,16 @@
+{
+  "prefill": [
+    {
+      "cloud_id": 0,
+      "target_dp": 0,
+      "url": "http://76.76.26.231:8460/v1/chat/completions"
+    }
+  ],
+  "decode": [
+    {
+      "cloud_id": 1,
+      "target_dp": 0,
+      "url": "http://76.76.26.233:8470/v1/chat/completions"
+    }
+  ]
+}

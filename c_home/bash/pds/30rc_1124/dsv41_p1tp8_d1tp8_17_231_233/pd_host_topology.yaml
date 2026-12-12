@@ -1,0 +1,86 @@
+# LWD edge/cloud PD topology — prefill 1 DP x 8 TP on 231, decode 1 DP x 8 TP on 233.
+#
+# Shape (17 cards total):
+#   edge   76.76.26.17   NPU 0     TP=1 DP=1             -> API 9060
+#   cloud 0 (prefill) 76.76.26.231 NPU 8-15  DP=1 TP=8   -> 1 prefill engine
+#   cloud 1 (decode)  76.76.26.233 NPU 8-15  DP=1 TP=8   -> 1 decode engine
+#   proxy  76.76.26.231:8650 (CPU only, on the prefill host)
+#
+# Tensor parallelism is NOT declared here: it comes from --tensor-parallel-size in
+# the launchers. What the topology does declare is one entry per cloud DP, because
+# each DP runs its own engine process and therefore needs its own control/data/
+# coordination ports.
+#
+# Topology rules used here (vllm/config/lwd/topology.py):
+#   * with pd.enabled the instances need NOT share a DP count
+#   * ctrl_port is required on clouds and omitted on edges
+#   * data_port is cloud-only and required on every cloud DP
+#   * enabled coordination requires coord_port on every DP of that instance
+#   * PD requires exactly one prefill and one decode cloud (stage_role), and
+#     coordination on every instance
+#
+# All three hosts must run this exact file: LwdTopology hashes its validated
+# content (not its spelling) and every process logs "[LWD][config] ... digest=
+# <16 hex>"; differing digests mean stale copies.
+deployment:
+  mode: 0
+  scene: lwd_cluster
+  edges_num: 1
+  clouds_num: 2
+  data_plane_comm: host
+  data_plane_host:
+    # in_process = the engine process itself owns the transport; no sidecar daemon.
+    deployment: in_process
+    # Frame capacity (MiB) shared by all PD peers. The UCX block policy only
+    # derives a requirement for deepseek_v4 and qwen*; deepseek_v41 is unknown to
+    # it, so this explicit value is used as is and nothing compares it with the
+    # model. A frame of max_num_batched_tokens x hidden_size x 2 bytes must fit:
+    # 256 MiB covers hidden_size up to 16384 at 8192 tokens. A larger frame is
+    # refused by submit_send at runtime; then raise this value on all three hosts.
+    up_buffer_size: 256
+    down_buffer_size: 32
+  pd:
+    enabled: true
+feature_ctrl:
+  enable_early_recv: true
+control_plane:
+  handshake_timeout_s: 3600.0
+edges:
+  - id: 0
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.17
+    coordination:
+      enabled: true
+      pd_proxy_url: http://76.76.26.231:8650/v1/chat/completions
+      tenant_key_file: /vllm-workspace/lwd_tenant.key
+      consumer_id: edge-17
+clouds:
+  - id: 0
+    stage_role: prefill
+    coordination:
+      enabled: true
+      listen_host: 76.76.26.231
+      enforce_mm_abi_match: false
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.231
+        ctrl_port: 6260
+        data_port: 7260
+        coord_port: 8460
+  - id: 1
+    stage_role: decode
+    coordination:
+      enabled: true
+      listen_host: 76.76.26.233
+      enforce_mm_abi_match: false
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.233
+        ctrl_port: 6270
+        data_port: 7270
+        coord_port: 8470
+# lwd_cluster requires a full mesh: the single edge reaches both clouds.
+instance_links:
+  - {edge: 0, cloud: 0}
+  - {edge: 0, cloud: 1}
