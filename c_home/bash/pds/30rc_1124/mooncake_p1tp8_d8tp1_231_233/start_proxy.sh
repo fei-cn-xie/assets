@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Client-facing proxy — 76.76.26.17:9060 (no edge, no LWD).
+# Client-facing proxy — 76.76.26.231:9060 (no edge, no LWD).
 #
 # This is NOT the LWD control-plane proxy of ../dsv4_p1tp8_d8tp1_17_231_233.
 # A centralized deployment uses the load-balance proxy shipped with vllm-ascend,

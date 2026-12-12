@@ -5,7 +5,7 @@
 #   edge    76.76.26.17   NPU 0     TP=1 DP=1   -> client-facing API 9060
 #   cloud 0 76.76.26.231  NPU 8-15  DP=1 TP=8   prefill, MooncakeConnectorV2 kv_producer
 #   cloud 1 76.76.26.233  NPU 8-15  DP=8 TP=1   decode,  MooncakeConnectorV2 kv_consumer
-#   proxy   76.76.26.17:8650                      LWD PD proxy (CPU only)
+#   proxy   76.76.26.231:8650                     LWD PD proxy (CPU only)
 #
 # The same directory runs on all three hosts. The edge tokenizes, embeds and
 # samples; prefill and decode each run every transformer layer on their own
@@ -57,8 +57,8 @@ LWD_DECODE_HOST="${LWD_DECODE_HOST:-76.76.26.233}"
 LWD_DECODE_NIC="${LWD_DECODE_NIC:-enp196s0f0}"
 LWD_DECODE_UCX_DEVICES="${LWD_DECODE_UCX_DEVICES:-rocep162s0f0:1,enp162s0f0}"
 LWD_DECODE_MODEL="${LWD_DECODE_MODEL:-/mnt/mnt1/deepseek-v4-flash-0731-w8a8}"
-# The proxy runs on the edge host.
-LWD_PROXY_HOST="${LWD_PROXY_HOST:-76.76.26.17}"
+# The proxy runs on the prefill host.
+LWD_PROXY_HOST="${LWD_PROXY_HOST:-76.76.26.231}"
 # Read by the edge while its engine assembles; must equal
 # edges[0].coordination.tenant_key_file in the topology.
 LWD_TENANT_KEY_FILE="${LWD_TENANT_KEY_FILE:-/vllm-workspace/lwd_tenant.key}"

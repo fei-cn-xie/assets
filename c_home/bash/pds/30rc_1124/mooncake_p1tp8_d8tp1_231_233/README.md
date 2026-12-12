@@ -4,7 +4,7 @@
 P→D 的 KV 走 Mooncake 连接器。
 
 ```
-client ──9060──▶ LB proxy（17，CPU）   vllm-ascend 的 load_balance_proxy_server_example.py
+client ──9060──▶ LB proxy（231，CPU）  vllm-ascend 的 load_balance_proxy_server_example.py
                    ├── prefill  231  1 DP × 8 TP  NPU 8-15  API 8360       kv_producer 31000
                    └── decode   233  8 DP × 1 TP  NPU 8-15  API 8370-8377  kv_consumer 31100 起（每 rank +100）
                           KV：MooncakeConnectorV2 P→D
@@ -19,14 +19,14 @@ client ──9060──▶ LB proxy（17，CPU）   vllm-ascend 的 load_balance
 
 | 角色 | 主机 | 卡 | 并行 | 端口 |
 | --- | --- | --- | --- | --- |
-| proxy | `76.76.26.17` | — | — | **9060**（客户端入口） |
+| proxy | `76.76.26.231` | — | — | **9060**（客户端入口） |
 | prefill | `76.76.26.231` | NPU `8-15` | **1 DP × 8 TP** | API 8360、master 29701、DP rpc 13445、KV 31000 |
 | decode | `76.76.26.233` | NPU `8-15`（每 rank 1 张） | **8 DP × 1 TP** | API 8370-8377、master 29711-29718、DP rpc 13446、KV 31100 / 31200 / … / 31800 |
 
 - 模型：231 `/mnt1/deepseek-v4-flash-0731-w8a8`，233 `/mnt/mnt1/deepseek-v4-flash-0731-w8a8`（两机文件系统不共享）。
 - 网卡：231、233 都是 `enp196s0f0`。
 - decode 的每个 DP rank 是一个独立的 `vllm serve` 进程，各占一张卡、各有一个 API 端口；proxy 配 8 个 decoder 端点。
-- 引擎的 API server 绑 `0.0.0.0`，因为 proxy 在 17 上跨机访问。
+- 引擎的 API server 绑 `0.0.0.0`，因为 proxy 在 231 上，要跨机访问 233 的 decode。
 
 ## 2. 文件
 
@@ -42,7 +42,7 @@ client ──9060──▶ LB proxy（17，CPU）   vllm-ascend 的 load_balance
 
 ## 3. 启动
 
-把整个目录拷到三台机器的**同一路径**（`/vllm-workspace` 下要有 `vllm/`、`vllm-ascend/`），在已加载 CANN 的容器里执行。每个服务占一个前台终端。
+把整个目录拷到两台机器（231、233）的**同一路径**（`/vllm-workspace` 下要有 `vllm/`、`vllm-ascend/`），在已加载 CANN 的容器里执行。每个服务占一个前台终端。
 
 ```bash
 # 0) 可选：先过静态自检（不占 NPU；会同时校验与边云式包的一致性）
@@ -54,14 +54,14 @@ bash decode.sh
 # 2) 231 · Prefill，可以与 Decode 同时加载
 bash prefill.sh
 
-# 3) 17 · Proxy（两个引擎就绪后）
+# 3) 231 另一终端 · Proxy（两个引擎就绪后）
 bash start_proxy.sh
 ```
 
 自测（打 proxy 9060，流末尾应有 `[DONE]`）：
 
 ```bash
-curl --noproxy '*' -sN http://76.76.26.17:9060/v1/chat/completions \
+curl --noproxy '*' -sN http://76.76.26.231:9060/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"dsv4","messages":[{"role":"user","content":"用一句话介绍杭州。"}],"max_tokens":32,"stream":true}'
 ```
@@ -73,8 +73,8 @@ curl --noproxy '*' -sN http://76.76.26.17:9060/v1/chat/completions \
 **拉起后的自检**（只读，不启停进程）：
 
 ```bash
-bash verify_dp.sh                 # 自动判定本机角色（17 = proxy，231 = prefill，233 = decode）
-bash verify_dp.sh --role decode   # 强制角色
+bash verify_dp.sh                 # 自动判定本机角色（231 = prefill + proxy，233 = decode）
+bash verify_dp.sh --role proxy    # 只查一个角色（proxy / prefill / decode）
 bash verify_dp.sh --quick         # 跳过最后那次真实请求
 ```
 
@@ -82,8 +82,8 @@ bash verify_dp.sh --quick         # 跳过最后那次真实请求
 
 | 项 | 边云式 `../dsv4_p1tp8_d8tp1_17_231_233` | 本包 | 说明 |
 | --- | --- | --- | --- |
-| 客户端入口 | edge `17:9060`（占 NPU 0） | proxy `17:9060`（不占 NPU） | 入口相同，压测客户端不用改 |
-| proxy | `vllm.v1.lwd_control.pd.proxy` + `pd_proxy.json` | vllm-ascend 的 `load_balance_proxy_server_example.py` | 集中式没有 LWD 控制面 |
+| 客户端入口 | edge `17:9060`（占 NPU 0） | proxy `231:9060`（不占 NPU） | 端口相同、主机不同，压测客户端要改目标主机 |
+| proxy | `vllm.v1.lwd_control.pd.proxy` + `pd_proxy.json`，在 231:8650 | vllm-ascend 的 `load_balance_proxy_server_example.py`，在 231:9060 | 集中式没有 LWD 控制面；两个 proxy 都在 231 上 |
 | 边端 | 有 | 无 | 少 1 张卡的 embedding / 采样，也没有边云 UCX 传输 |
 | 拓扑 | `pd_host_topology.yaml` | 无 | |
 | 引擎 `--host` | `127.0.0.1` | `0.0.0.0` | proxy 要跨机访问引擎 API |
@@ -97,8 +97,8 @@ bash verify_dp.sh --quick         # 跳过最后那次真实请求
 
 ## 5. 性能对比时要注意
 
-1. **两套不能同时跑**：共用 231 / 233 的 16 张卡和同一批端口，只能先后跑。
-2. **客户端入口一致**：都是 `76.76.26.17:9060`，压测脚本不用改。
+1. **两套不能同时跑**：共用 231 / 233 的 16 张卡和同一批端口，只能先后跑。两个 proxy 也都在 231 上（8650 与 9060 不冲突，但引擎端口冲突）。
+2. **客户端入口的端口相同、主机不同**：边云式打 `76.76.26.17:9060`（edge），集中式打 `76.76.26.231:9060`（proxy），压测脚本要改目标主机。
 3. **方案本身的差异**：集中式没有边端那 1 张卡的开销，也没有边云之间的 UCX 传输；这部分差异属于方案本身，不是配置漂移。
 4. **proxy 不是同一个程序**：集中式 proxy 做负载均衡 + 两跳，默认单个 uvicorn worker。上游脚本有 `--workers` 选项，本包没有启用；高并发下如果 proxy 自身成为瓶颈，先确认是不是它。
 5. **日志级别固定 ERROR**：两边一致；排障时两边都要临时改 `pd_log_env` / `lwd_log_env`。
@@ -116,7 +116,8 @@ bash verify_dp.sh --quick         # 跳过最后那次真实请求
 | --- | --- | --- |
 | 脚本语法 | `bash -n` × 5；shellcheck 0.11（`-S style`） | 全部通过，无告警 |
 | 命令行与环境 | 用一个只记录、不执行的 `python3` 垫片，分别实跑源目录的 prefill / decode × 8 和本包的 `prefill.sh` / `decode.sh`；源目录 argv 去掉 3 个 `lwd_config` 参数、`--host` 换成 `0.0.0.0` 后逐 token 比对，环境去掉 LWD 专用变量后比对 | prefill 85 个 token、decode 每 rank 88 个 token 全部一致；环境一致（`LD_LIBRARY_PATH` 按设计不同） |
-| `check_configs.py` | 在本包上运行（含与边云式包的交叉校验）；再在副本上分别改错 prefill master 端口、`kv_port` 算式、日志级别、共享常量、删掉一个引擎参数、误加一个 `lwd_config` 参数 | 本包 PASS；6 种改错都被拦下 |
+| `check_configs.py` | 在本包上运行（含与边云式包的交叉校验）；再在副本上分别改错 prefill master 端口、`kv_port` 算式、日志级别、共享常量、删掉一个引擎参数、误加一个 `lwd_config` 参数、proxy 主机 | 本包 PASS；7 种改错都被拦下 |
 | 拉起路径 | 用垫片真实执行三个脚本（不启动 vLLM） | decode 拉起 8 个进程、生成 8 份日志（日志首行是各自的命令），全部退出码 0 |
+| `verify_dp.sh` | 三种角色各跑一次（没有引擎在运行） | 无运行时错误，全部报 FAIL（符合预期） |
 
 **没有做的**（需要真机）：在 NPU 上真正拉起；proxy 与引擎之间的实际两跳；`MooncakeConnectorV2` 在集中式 + 每 rank 独立进程下的 KV 握手；proxy 的 `--workers` 调优。

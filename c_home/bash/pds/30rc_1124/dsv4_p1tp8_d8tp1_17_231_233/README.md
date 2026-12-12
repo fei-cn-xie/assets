@@ -5,7 +5,7 @@ decode（233）跑 8 DP × 1 TP（每个 DP rank 一个独立引擎进程）；P
 
 ```
 client ──9060──▶ edge (17, NPU 0, TP=1 DP=1)
-                   └──▶ PD proxy (17:8650, CPU)
+                   └──▶ PD proxy (231:8650, CPU)
                           ├── cloud 0 prefill  coord 8460       231 NPU 8-15  kv_producer 31000
                           └── cloud 1 decode   coord 8470-8477  233 NPU 8-15  kv_consumer 31100 起（每 rank +100）
                                    ▲  KV: MooncakeConnectorV2 P→D
@@ -19,13 +19,13 @@ client ──9060──▶ edge (17, NPU 0, TP=1 DP=1)
 | 角色 | 主机 | 卡 | 并行 | 端口 |
 | --- | --- | --- | --- | --- |
 | edge | `76.76.26.17` | NPU `0` | TP=1 / DP=1 | **对外 9060**，master 29537 |
-| proxy | `76.76.26.17` | — | — | 8650 |
+| proxy | `76.76.26.231` | — | — | 8650 |
 | cloud 0 / prefill | `76.76.26.231` | NPU `8-15` | **1 DP × 8 TP** | API 8360（回环）、ctrl 6260、data 7260、coord 8460、master 29701、DP rpc 13445、KV 31000 |
 | cloud 1 / decode | `76.76.26.233` | NPU `8-15`（每 rank 1 张） | **8 DP × 1 TP** | API 8370-8377（回环）、ctrl 6270-6277、data 7270-7277、coord 8470-8477、master 29711-29718、DP rpc 13446、KV 31100 / 31200 / … / 31800 |
 
 - 模型：17 `/home/extra/deepseek-v4-flash-0731-w8a8`，231 `/mnt1/deepseek-v4-flash-0731-w8a8`，233 `/mnt/mnt1/deepseek-v4-flash-0731-w8a8`（三机文件系统不共享）。
 - 网卡 / UCX 设备：17 `enp189s0f0` + `rocep67s0f0:1,enp67s0f0np0`；231、233 `enp196s0f0` + `rocep162s0f0:1,enp162s0f0`。
-- 边端不监听任何 LWD 端口；9060 是唯一需要对外开放的端口。proxy 与 coord 端口只在 17↔231/233 之间用。
+- 边端不监听任何 LWD 端口；9060 是唯一需要对外开放的端口。proxy（8650）在 231 上，coord 端口在 231 / 233 上。
 
 ## 2. 文件
 
@@ -59,7 +59,7 @@ bash cloud_d.sh
 # 3) 231 · Prefill，可以与 Decode 同时加载
 bash cloud_p.sh
 
-# 4) 17 另一终端 · Proxy
+# 4) 231 另一终端 · Proxy
 bash start_proxy.sh
 
 # 5) 17 · Edge（Prefill、Decode、Proxy 就绪后）
@@ -106,10 +106,13 @@ bash verify_dp.sh --quick         # 跳过最后那次真实请求
 - 三个角色各自的模型路径；全部端口及其"起始值 + DP rank"的分配规则（KV 端口为起始值 + rank × 100）。
 - 每一条 `vllm serve` 参数，连顺序都一致；条件参数也沿用源目录的规则：`--kv-cache-dtype` 只在设置了 KV cache dtype 时传（默认空，不传），`--data-parallel-rank` 只在 DP > 1 时传。
 - 运行时环境变量（UCX、HCCL、OMP、`VLLM_USE_V2_MODEL_RUNNER=0` 等），含各角色的差异：prefill `HCCL_BUFFSIZE=1200` + `HCCL_OP_EXPANSION_MODE=AIV`；decode `HCCL_BUFFSIZE=1800`、不设 `HCCL_OP_EXPANSION_MODE`；边端 `AIV`。
-- 拓扑内容（`in_process`、up/down buffer 128/32、握手超时 3600s、租户密钥、`consumer_id: edge-17`、`enforce_mm_abi_match: false`）与 proxy 路由。
+- 拓扑内容（`in_process`、up/down buffer 128/32、握手超时 3600s、租户密钥、`consumer_id: edge-17`、`enforce_mm_abi_match: false`）与 proxy 路由；拓扑里的 `pd_proxy_url` 见下方改动。
 - 日志行为：实际命令作为日志首行，输出 tee 到 `logs/<角色>.log`。
 
-**唯一的功能性改动**：`VLLM_LOGGING_LEVEL=ERROR`、`VLLM_LWD_LOG_LEVEL=ERROR`（`env.sh` 的 `lwd_log_env`，四个脚本都调用）。
+**相对源目录的两处改动**：
+
+- `VLLM_LOGGING_LEVEL=ERROR`、`VLLM_LWD_LOG_LEVEL=ERROR`（`env.sh` 的 `lwd_log_env`，四个脚本都调用）。
+- proxy 从源目录的 17 改到 231：`LWD_PROXY_HOST` 与拓扑里的 `pd_proxy_url`（`76.76.26.17:8650` → `76.76.26.231:8650`），端口不变。
 
 **引擎进程的环境**与源目录逐项一致（见 §6），为此：
 
@@ -127,10 +130,10 @@ bash verify_dp.sh --quick         # 跳过最后那次真实请求
 | 检查 | 方法 | 结果 |
 | --- | --- | --- |
 | 脚本语法 | `bash -n` × 6；shellcheck 0.11（`-S style`） | 全部通过，无告警 |
-| 命令行与环境 | 用一个只记录、不执行的 `python3` 垫片，分别跑源目录的 `run_edge.sh` / `run_prefill.sh` / `run_decode.sh` × 8 / `start.sh proxy` 和本包的四个脚本，逐条比对 argv 与完整环境 | 11 条启动的 argv 完全一致（55 / 91 / 94×8 / 8 个 token）；环境只多出两个日志级别，源目录自己导出的 15 个内部变量（§4）不在其中 |
-| 拓扑 | 用上游 `vllm/config/lwd/topology.py` 的 `LwdTopology.from_file` 分别加载源目录 `runtime/lwd_host_topology.yaml` 与本包 `pd_host_topology.yaml` | 语义快照相同，`digest` 都是 `5ef131cedd048001` |
+| 命令行与环境 | 用一个只记录、不执行的 `python3` 垫片，分别跑源目录的 `run_edge.sh` / `run_prefill.sh` / `run_decode.sh` × 8 / `start.sh proxy` 和本包的四个脚本，逐条比对 argv 与完整环境 | 10 条引擎启动的 argv 完全一致（55 / 91 / 94×8 个 token）；proxy 的 argv 只有 `--host` 不同（`76.76.26.17` → `76.76.26.231`）；环境只多出两个日志级别，源目录自己导出的 15 个内部变量（§4）不在其中 |
+| 拓扑 | 用上游 `vllm/config/lwd/topology.py` 的 `LwdTopology.from_file` 分别加载源目录 `runtime/lwd_host_topology.yaml` 与本包 `pd_host_topology.yaml` | 语义快照只差 `edges[0].coordination.pd_proxy_url`（17 → 231）；本包 `digest` 为 `1db3b8524825d73f`，源目录为 `16919264ea13c9b4`（digest 随 vllm 版本变化） |
 | proxy 路由 | `pd_proxy.json` 与源目录 `runtime/pd_proxy.json` 逐字段比较 | 相同 |
-| `check_configs.py` | 在本包上运行；再在副本上分别改错 decode 的 coord 端口基数、`kv_port` 算式、日志级别 | 本包 PASS；三种改错都被拦下 |
+| `check_configs.py` | 在本包上运行；再在副本上分别改错 decode 的 coord 端口基数、`kv_port` 算式、日志级别、proxy 主机（只改 `env.sh`） | 本包 PASS；四种改错都被拦下 |
 | 拉起路径 | 用垫片真实执行四个脚本（不启动 vLLM） | decode 拉起 8 个进程、生成 8 份日志（日志首行是各自的命令），全部退出码 0 |
 
 **没有做的**（需要真机）：在 NPU 上真正拉起；231 / 233 上 `rocep162s0f0` 是否可用；显存利用率 0.94 / 0.95 在 8 卡上的实际余量；端到端正确性。

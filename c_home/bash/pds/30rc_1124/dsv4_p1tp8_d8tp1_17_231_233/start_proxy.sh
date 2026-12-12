@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Client-facing proxy for the edge/cloud deployment — 76.76.26.17:8650.
+# Client-facing proxy for the edge/cloud deployment — 76.76.26.231:8650.
 #
 # IMPORTANT: this is NOT the standard Mooncake PD proxy used by the centralized
 # packages next door. LWD routes by cloud instance and DP rank, so the proxy is
@@ -12,7 +12,8 @@
 #   prefill dp0 -> 76.76.26.231:8460, decode dp0..7 -> 76.76.26.233:8470..8477
 #
 # The edge reaches this proxy through the topology's
-# edges[0].coordination.pd_proxy_url, so the port here must match that URL.
+# edges[0].coordination.pd_proxy_url, so the host and port here must match that
+# URL.
 #
 # Start it after both cloud engines are up and before the edge. No NPU, no UCX
 # and no model are needed here.

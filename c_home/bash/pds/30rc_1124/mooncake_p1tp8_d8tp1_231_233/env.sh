@@ -4,7 +4,7 @@
 #
 #   prefill  76.76.26.231  NPU 8-15  DP=1 TP=8   MooncakeConnectorV2 kv_producer
 #   decode   76.76.26.233  NPU 8-15  DP=8 TP=1   MooncakeConnectorV2 kv_consumer
-#   proxy    76.76.26.17:9060                    vllm-ascend load-balance proxy (CPU only)
+#   proxy    76.76.26.231:9060                   vllm-ascend load-balance proxy (CPU only)
 #
 # This package is the centralized counterpart of ../dsv4_p1tp8_d8tp1_17_231_233
 # (edge/cloud LWD PD) for a performance comparison. Hosts, NICs, NPU cards,
@@ -47,8 +47,9 @@ PD_PREFILL_MODEL="${PD_PREFILL_MODEL:-/mnt1/deepseek-v4-flash-0731-w8a8}"
 PD_DECODE_HOST="${PD_DECODE_HOST:-76.76.26.233}"
 PD_DECODE_NIC="${PD_DECODE_NIC:-enp196s0f0}"
 PD_DECODE_MODEL="${PD_DECODE_MODEL:-/mnt/mnt1/deepseek-v4-flash-0731-w8a8}"
-# The proxy runs on the host the edge used in the edge/cloud deployment.
-PD_PROXY_HOST="${PD_PROXY_HOST:-76.76.26.17}"
+# The proxy runs on the prefill host, as the LWD proxy does in the edge/cloud
+# package.
+PD_PROXY_HOST="${PD_PROXY_HOST:-76.76.26.231}"
 
 # --- parallelism and devices -------------------------------------------------
 PD_PREFILL_DP_SIZE="${PD_PREFILL_DP_SIZE:-1}"
@@ -80,8 +81,8 @@ PD_INDEXER_KV_DTYPE="${PD_INDEXER_KV_DTYPE:-int8}"
 # --- ports -------------------------------------------------------------------
 # A per-rank port is its base plus the DP rank; the KV port of a rank is its
 # base plus rank * 100. The API servers bind 0.0.0.0 because the proxy reaches
-# them across hosts. 9060 is the port the edge served in the edge/cloud
-# package, so the client keeps the same endpoint in both runs.
+# them across hosts. 9060 is the port the edge serves in the edge/cloud
+# package; the client keeps the port but now points at 231 instead of 17.
 PD_PROXY_PORT="${PD_PROXY_PORT:-9060}"
 
 PD_PREFILL_PORT_BASE="${PD_PREFILL_PORT_BASE:-8360}"

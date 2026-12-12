@@ -4,7 +4,7 @@
 #   edge   76.76.26.17   NPU 0     TP=1 DP=1             -> API 9060
 #   cloud 0 (prefill) 76.76.26.231 NPU 8-15  DP=1 TP=8   -> 1 prefill engine
 #   cloud 1 (decode)  76.76.26.233 NPU 8-15  DP=8 TP=1   -> 8 decode engines
-#   proxy  76.76.26.17:8650 (CPU only)
+#   proxy  76.76.26.231:8650 (CPU only, on the prefill host)
 #
 # Tensor parallelism is NOT declared here: it comes from --tensor-parallel-size in
 # the launchers. What the topology does declare is one entry per cloud DP, because
@@ -47,7 +47,7 @@ edges:
         addr: 76.76.26.17
     coordination:
       enabled: true
-      pd_proxy_url: http://76.76.26.17:8650/v1/chat/completions
+      pd_proxy_url: http://76.76.26.231:8650/v1/chat/completions
       tenant_key_file: /vllm-workspace/lwd_tenant.key
       consumer_id: edge-17
 clouds:
