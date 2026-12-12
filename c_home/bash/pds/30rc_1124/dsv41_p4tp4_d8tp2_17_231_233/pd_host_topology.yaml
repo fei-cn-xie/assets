@@ -1,0 +1,143 @@
+# LWD edge/cloud PD topology — prefill 4 DP x 4 TP on 231, decode 8 DP x 2 TP on 233.
+#
+# Shape (33 cards total):
+#   edge   76.76.26.17   NPU 0      TP=1 DP=1             -> API 9060
+#   cloud 0 (prefill) 76.76.26.231 NPU 0-15  DP=4 TP=4    -> 4 prefill engines
+#   cloud 1 (decode)  76.76.26.233 NPU 0-15  DP=8 TP=2    -> 8 decode engines
+#   proxy  76.76.26.231:8650 (CPU only, on the prefill host)
+#
+# Tensor parallelism is NOT declared here: it comes from --tensor-parallel-size in
+# the launchers. What the topology does declare is one entry per cloud DP, because
+# each DP runs its own engine process and therefore needs its own control/data/
+# coordination ports.
+#
+# Topology rules used here (vllm/config/lwd/topology.py):
+#   * with pd.enabled the instances need NOT share a DP count
+#   * ctrl_port is required on clouds and omitted on edges
+#   * data_port is cloud-only and required on every cloud DP
+#   * enabled coordination requires coord_port on every DP of that instance
+#   * PD requires exactly one prefill and one decode cloud (stage_role), and
+#     coordination on every instance
+#
+# All three hosts must run this exact file: LwdTopology hashes its validated
+# content (not its spelling) and every process logs "[LWD][config] ... digest=
+# <16 hex>"; differing digests mean stale copies.
+deployment:
+  mode: 0
+  scene: lwd_cluster
+  edges_num: 1
+  clouds_num: 2
+  data_plane_comm: host
+  data_plane_host:
+    # in_process = the engine process itself owns the transport; no sidecar daemon.
+    deployment: in_process
+    # Frame capacity (MiB) shared by all PD peers. The UCX block policy only
+    # derives a requirement for deepseek_v4 and qwen*; deepseek_v41 is unknown to
+    # it, so this explicit value is used as is and nothing compares it with the
+    # model. A frame of max_num_batched_tokens x hidden_size x 2 bytes must fit:
+    # 192 MiB covers hidden_size up to 12288 at 8192 tokens. A larger frame is
+    # refused by submit_send at runtime; then raise this value on all three hosts.
+    #
+    # Host memory per rank (lwd_host_channels.py): 8 blocks per link, one UP and
+    # one DOWN link per connection. The edge owns all 12 connections:
+    # 8 x 12 x (192 + 32) = 21504 MiB, under the 96 GiB gate. A cloud rank owns
+    # its own DP only: 8 x (192 + 32) = 1792 MiB.
+    up_buffer_size: 192
+    down_buffer_size: 32
+  pd:
+    enabled: true
+feature_ctrl:
+  enable_early_recv: true
+control_plane:
+  handshake_timeout_s: 3600.0
+edges:
+  - id: 0
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.17
+    coordination:
+      enabled: true
+      pd_proxy_url: http://76.76.26.231:8650/v1/chat/completions
+      tenant_key_file: /vllm-workspace/lwd_tenant.key
+      consumer_id: edge-17
+clouds:
+  - id: 0
+    stage_role: prefill
+    coordination:
+      enabled: true
+      listen_host: 76.76.26.231
+      enforce_mm_abi_match: false
+    dp:
+      # DP rank 0 owns NPU 0-3, rank 1 owns 4-7, rank 2 owns 8-11, rank 3 owns 12-15.
+      - dp_idx: 0
+        addr: 76.76.26.231
+        ctrl_port: 6260
+        data_port: 7260
+        coord_port: 8460
+      - dp_idx: 1
+        addr: 76.76.26.231
+        ctrl_port: 6261
+        data_port: 7261
+        coord_port: 8461
+      - dp_idx: 2
+        addr: 76.76.26.231
+        ctrl_port: 6262
+        data_port: 7262
+        coord_port: 8462
+      - dp_idx: 3
+        addr: 76.76.26.231
+        ctrl_port: 6263
+        data_port: 7263
+        coord_port: 8463
+  - id: 1
+    stage_role: decode
+    coordination:
+      enabled: true
+      listen_host: 76.76.26.233
+      enforce_mm_abi_match: false
+    dp:
+      # DP rank r owns NPU 2r and 2r+1.
+      - dp_idx: 0
+        addr: 76.76.26.233
+        ctrl_port: 6270
+        data_port: 7270
+        coord_port: 8470
+      - dp_idx: 1
+        addr: 76.76.26.233
+        ctrl_port: 6271
+        data_port: 7271
+        coord_port: 8471
+      - dp_idx: 2
+        addr: 76.76.26.233
+        ctrl_port: 6272
+        data_port: 7272
+        coord_port: 8472
+      - dp_idx: 3
+        addr: 76.76.26.233
+        ctrl_port: 6273
+        data_port: 7273
+        coord_port: 8473
+      - dp_idx: 4
+        addr: 76.76.26.233
+        ctrl_port: 6274
+        data_port: 7274
+        coord_port: 8474
+      - dp_idx: 5
+        addr: 76.76.26.233
+        ctrl_port: 6275
+        data_port: 7275
+        coord_port: 8475
+      - dp_idx: 6
+        addr: 76.76.26.233
+        ctrl_port: 6276
+        data_port: 7276
+        coord_port: 8476
+      - dp_idx: 7
+        addr: 76.76.26.233
+        ctrl_port: 6277
+        data_port: 7277
+        coord_port: 8477
+# lwd_cluster requires a full mesh: the single edge reaches both clouds.
+instance_links:
+  - {edge: 0, cloud: 0}
+  - {edge: 0, cloud: 1}
