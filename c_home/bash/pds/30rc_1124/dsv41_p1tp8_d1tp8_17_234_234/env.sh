@@ -26,7 +26,8 @@
 # None of them is exported here: the engine processes must see exactly the
 # environment of the recipe, and nothing in vLLM reads an LWD_* variable. The
 # runtime environment of the engines (UCX_*, HCCL_*, OMP_*, VLLM_*) is assigned
-# unconditionally: an ambient value of the same name does not survive.
+# unconditionally: an ambient value of the same name does not survive, with one
+# exception: UCX_TLS has a default below and may be exported beforehand.
 CODEBASE_DIR="${CODEBASE_DIR:-/vllm-workspace}"
 LWD_PYTHON="${LWD_PYTHON:-python3}"
 # v30_rc invokes the module entry point rather than the `vllm` script, so the
@@ -46,17 +47,22 @@ LWD_LOG_DIR="${LWD_LOG_DIR:-$LWD_SCRIPT_DIR/logs}"
 # The edge reads only the tensors it owns (embedding, lm_head, visual); both
 # clouds read every layer. The two cloud stages share host 234, so they share
 # its NIC and its checkpoint path.
+#
+# Each role's UCX device list is its RoCE device with the RoCE netdev, then
+# the service NIC. UCX takes RoCE when both sides reach each other over it;
+# the service NIC is the TCP pair that stays reachable when a side has no RoCE
+# device in its container or sits on another RoCE subnet.
 LWD_EDGE_HOST="${LWD_EDGE_HOST:-76.76.26.17}"
 LWD_EDGE_NIC="${LWD_EDGE_NIC:-enp189s0f0}"
-LWD_EDGE_UCX_DEVICES="${LWD_EDGE_UCX_DEVICES:-rocep67s0f0:1,enp67s0f0np0}"
+LWD_EDGE_UCX_DEVICES="${LWD_EDGE_UCX_DEVICES:-rocep67s0f0:1,enp67s0f0np0,enp189s0f0}"
 LWD_EDGE_MODEL="${LWD_EDGE_MODEL:-/home/extra/DeepSeek-V4.1-Flash-1017-w4a8}"
 LWD_PREFILL_HOST="${LWD_PREFILL_HOST:-76.76.26.234}"
 LWD_PREFILL_NIC="${LWD_PREFILL_NIC:-enp196s0f0}"
-LWD_PREFILL_UCX_DEVICES="${LWD_PREFILL_UCX_DEVICES:-rocep162s0f0:1,enp162s0f0}"
+LWD_PREFILL_UCX_DEVICES="${LWD_PREFILL_UCX_DEVICES:-rocep162s0f0:1,enp162s0f0,enp196s0f0}"
 LWD_PREFILL_MODEL="${LWD_PREFILL_MODEL:-/weight/DeepSeek-V4.1-Flash-1017-w4a8}"
 LWD_DECODE_HOST="${LWD_DECODE_HOST:-76.76.26.234}"
 LWD_DECODE_NIC="${LWD_DECODE_NIC:-enp196s0f0}"
-LWD_DECODE_UCX_DEVICES="${LWD_DECODE_UCX_DEVICES:-rocep162s0f0:1,enp162s0f0}"
+LWD_DECODE_UCX_DEVICES="${LWD_DECODE_UCX_DEVICES:-rocep162s0f0:1,enp162s0f0,enp196s0f0}"
 LWD_DECODE_MODEL="${LWD_DECODE_MODEL:-/weight/DeepSeek-V4.1-Flash-1017-w4a8}"
 # The proxy runs on the cloud host, as in ../dsv41_p4tp4_d8tp2_17_231_233 it
 # runs on the prefill host.
@@ -121,8 +127,11 @@ LWD_DECODE_DATA_PORT_BASE="${LWD_DECODE_DATA_PORT_BASE:-7270}"
 LWD_DECODE_COORD_PORT_BASE="${LWD_DECODE_COORD_PORT_BASE:-8470}"
 
 # --- UCX ---------------------------------------------------------------------
-# lwd_host_env exports it for the engines.
-UCX_TLS=rc_verbs,tcp,self
+# lwd_host_env exports it for the engines. RoCE first, TCP as the fallback:
+# UCX takes RoCE when both sides reach each other over it and otherwise the
+# first reachable TCP pair. Override to pin one transport, for example
+# UCX_TLS=tcp,self when the container has no RoCE device at all.
+UCX_TLS="${UCX_TLS:-rc_verbs,tcp,self}"
 # libucp is loaded by name through LD_LIBRARY_PATH, so this directory has to
 # hold libucp.so* on every host.
 LWD_UCX_LIB_DIR="${LWD_UCX_LIB_DIR:-$CODEBASE_DIR/ucx/lib}"
