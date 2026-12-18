@@ -1,0 +1,66 @@
+{
+  "prefill": [
+    {
+      "cloud_id": 0,
+      "target_dp": 0,
+      "url": "http://76.76.26.231:8460/v1/chat/completions"
+    },
+    {
+      "cloud_id": 0,
+      "target_dp": 1,
+      "url": "http://76.76.26.231:8461/v1/chat/completions"
+    },
+    {
+      "cloud_id": 0,
+      "target_dp": 2,
+      "url": "http://76.76.26.231:8462/v1/chat/completions"
+    },
+    {
+      "cloud_id": 0,
+      "target_dp": 3,
+      "url": "http://76.76.26.231:8463/v1/chat/completions"
+    }
+  ],
+  "decode": [
+    {
+      "cloud_id": 1,
+      "target_dp": 0,
+      "url": "http://76.76.26.233:8470/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 1,
+      "url": "http://76.76.26.233:8471/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 2,
+      "url": "http://76.76.26.233:8472/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 3,
+      "url": "http://76.76.26.233:8473/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 4,
+      "url": "http://76.76.26.233:8474/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 5,
+      "url": "http://76.76.26.233:8475/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 6,
+      "url": "http://76.76.26.233:8476/v1/chat/completions"
+    },
+    {
+      "cloud_id": 1,
+      "target_dp": 7,
+      "url": "http://76.76.26.233:8477/v1/chat/completions"
+    }
+  ]
+}
