@@ -31,8 +31,11 @@ client ──1999──▶ PD proxy (248, CPU)
 - 量化：`--quantization deepseek_v4_fp8`；Model Runner：`VLLM_USE_V2_MODEL_RUNNER=1`。
 - 通信：两机都设置 `ASCEND_LOCAL_COMM_RES='{"version":"1.3"}'`，默认 UB，不需要 RoCE endpoint 文件。
 - 网卡：沿用 `mooncake_p4tp4_d8tp2_231_233` 的固定 IP + socket 网卡方式，Gloo / TP / HCCL 默认使用
-  两机已确认的 RoCE 网卡 **`enp145s0f0`**，并设置 `HCCL_INTRA_ROCE_ENABLE=1`；服务地址仍为 `76.x`。
-  两机 RoCE **GID Index 均为 0**；当前默认 UB 不使用 `UCX_IB_GID_INDEX`，无需额外配置该变量。
+  两机已确认的 RoCE 网卡 **`enp145s0f0`**，服务地址仍为 `76.x`。
+- **`HCCL_INTRA_ROCE_ENABLE` 必须保持 unset**：[CANN 官方说明](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/920beta2/commlib/hcclug/docs/zh/user_guide/hccl_env/HCCL_INTRA_ROCE_ENABLE.md)
+  Ascend 950PR/950DT 不支持该变量，不能照搬 A3 参考包的 `=1`。误设会在 MoE 初始化阶段报
+  `Config_Error(EI0016): ... for config addr is invalid`，随后所有 Worker/EngineCore 退出。
+- 两机 RoCE **GID Index 均为 0**；当前默认 UB 不使用 `UCX_IB_GID_INDEX`，无需额外配置该变量。
 - Proxy：直接调用 `$CODEBASE_DIR/vllm-ascend/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py`，本仓不复制 proxy 代码。
 
 ### 引擎配方中 KV 端口的唯一有意差异

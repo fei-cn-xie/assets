@@ -125,7 +125,7 @@ for role, records, host, port, rpc, kv_base, kv_role, nic in (
         assert env["HCCL_OP_EXPANSION_MODE"] == "CCU_SCHED"
         assert env["HCCL_CONNECT_TIMEOUT"] == "1200"
         assert env["HCCL_EXEC_TIMEOUT"] == "2040"
-        assert env["HCCL_INTRA_ROCE_ENABLE"] == "1"
+        assert env["HCCL_INTRA_ROCE_ENABLE"] is None
         assert env["VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS"] == "3000"
         assert env["OMP_PROC_BIND"] == "false"
         assert env["OMP_NUM_THREADS"] == "10"

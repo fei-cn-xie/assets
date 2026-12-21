@@ -138,9 +138,9 @@ pd_runtime_env() {
   else
     unset ASCEND_GLOBAL_RESOURCE_CONFIG
   fi
-  # Match the centralized Mooncake reference package: use RoCE for intra-node
-  # HCCL. Mooncake P/D still uses its native 950DT default UB parameter plane.
-  export HCCL_INTRA_ROCE_ENABLE="${HCCL_INTRA_ROCE_ENABLE:-1}"
+  # Ascend 950PR/950DT do not support HCCL_INTRA_ROCE_ENABLE. The A3 reference
+  # package sets it to 1, but here it makes HCCL select invalid config addresses.
+  unset HCCL_INTRA_ROCE_ENABLE
 }
 
 pd_require_model() {
