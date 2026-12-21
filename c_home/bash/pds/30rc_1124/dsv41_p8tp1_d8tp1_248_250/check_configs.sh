@@ -76,6 +76,8 @@ p_kv = int(expected("PD_PREFILL_KV_PORT_BASE", "28010"))
 d_kv = int(expected("PD_DECODE_KV_PORT_BASE", "29010"))
 proxy_port = expected("PD_PROXY_PORT", "1999")
 offset = int(expected("PD_DEVICE_OFFSET", "0"))
+p_nic = expected("PD_PREFILL_NIC", expected("PD_NIC_NAME", "enp145s0f0"))
+d_nic = expected("PD_DECODE_NIC", expected("PD_NIC_NAME", "enp145s0f0"))
 assert p_kv >= 28000 and d_kv >= 28000, "eight-NPU KV bases must be >= 28000"
 
 prefill = load("prefill", 8)
@@ -83,9 +85,9 @@ decode = load("decode", 8)
 proxy = load("proxy", 1)[0]
 kv_shapes = []
 
-for role, records, host, port, rpc, kv_base, kv_role in (
-    ("prefill", prefill, p_host, p_port, p_rpc, p_kv, "kv_producer"),
-    ("decode", decode, d_host, d_port, d_rpc, d_kv, "kv_consumer"),
+for role, records, host, port, rpc, kv_base, kv_role, nic in (
+    ("prefill", prefill, p_host, p_port, p_rpc, p_kv, "kv_producer", p_nic),
+    ("decode", decode, d_host, d_port, d_rpc, d_kv, "kv_consumer", d_nic),
 ):
     for rank, record in enumerate(records):
         argv = record["command"]
@@ -116,10 +118,14 @@ for role, records, host, port, rpc, kv_base, kv_role in (
         assert env["ASCEND_RT_VISIBLE_DEVICES"] == str(offset + rank)
         assert env["VLLM_HOST_IP"] == host
         assert env["HCCL_IF_IP"] == host
+        assert env["GLOO_SOCKET_IFNAME"] == (nic or "<auto-detect-on-host>")
+        assert env["TP_SOCKET_IFNAME"] == (nic or "<auto-detect-on-host>")
+        assert env["HCCL_SOCKET_IFNAME"] == (nic or "<auto-detect-on-host>")
         assert env["VLLM_USE_V2_MODEL_RUNNER"] == "1"
         assert env["HCCL_OP_EXPANSION_MODE"] == "CCU_SCHED"
         assert env["HCCL_CONNECT_TIMEOUT"] == "1200"
         assert env["HCCL_EXEC_TIMEOUT"] == "2040"
+        assert env["HCCL_INTRA_ROCE_ENABLE"] == "1"
         assert env["VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS"] == "3000"
         assert env["OMP_PROC_BIND"] == "false"
         assert env["OMP_NUM_THREADS"] == "10"

@@ -30,6 +30,9 @@ client ──1999──▶ PD proxy (248, CPU)
 - 权重：两机默认均为 `/weight/DeepSeek-V4.1-Flash-1214`，应为官方原始 **MXFP** checkpoint。
 - 量化：`--quantization deepseek_v4_fp8`；Model Runner：`VLLM_USE_V2_MODEL_RUNNER=1`。
 - 通信：两机都设置 `ASCEND_LOCAL_COMM_RES='{"version":"1.3"}'`，默认 UB，不需要 RoCE endpoint 文件。
+- 网卡：沿用 `mooncake_p4tp4_d8tp2_231_233` 的固定 IP + socket 网卡方式，Gloo / TP / HCCL 默认使用
+  两机已确认的 RoCE 网卡 **`enp145s0f0`**，并设置 `HCCL_INTRA_ROCE_ENABLE=1`；服务地址仍为 `76.x`。
+  两机 RoCE **GID Index 均为 0**；当前默认 UB 不使用 `UCX_IB_GID_INDEX`，无需额外配置该变量。
 - Proxy：直接调用 `$CODEBASE_DIR/vllm-ascend/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py`，本仓不复制 proxy 代码。
 
 ### 引擎配方中 KV 端口的唯一有意差异
@@ -71,8 +74,8 @@ KV Pool、`MultiConnector`、SWA replay 开关或 LWD 参数。
 4. 给 Engram CPU offload 和本地 DP 共享预留足够主机内存与共享内存。
 5. 两机的权重目录都存在 `config.json`。路径不同时用 `PD_PREFILL_MODEL` / `PD_DECODE_MODEL` 覆盖。
 6. `/vllm-workspace/vllm-ascend` 是 v0.30.0 checkout；proxy 文件必须存在。
-7. 两机互通上述 API、RPC 和 KV 端口；服务 IP 所在网卡由脚本自动识别，也可用 `PD_PREFILL_NIC` /
-   `PD_DECODE_NIC` 显式指定。
+7. 两机互通上述 API、RPC 和 KV 端口；两机的 RoCE 网卡均已确认为 **`enp145s0f0`**，脚本默认直接使用，
+   不依赖容器安装 `iproute2`。也可用 `PD_PREFILL_NIC` / `PD_DECODE_NIC` 覆盖；显式设为空时才通过 `ip` 自动识别。
 
 ## 4. 文件
 
@@ -149,7 +152,7 @@ PD_DECODE_NIC=enp145s0f0 bash decode.sh
 | `PD_PREFILL_MODEL` / `PD_DECODE_MODEL` | `$PD_MODEL` | 分机覆盖权重路径 |
 | `CODEBASE_DIR` | `/vllm-workspace` | `vllm/`、`vllm-ascend/` 的父目录 |
 | `PD_ASCEND_DIR` | `$CODEBASE_DIR/vllm-ascend/examples/disaggregated_prefill_v1` | 上游 proxy 所在目录 |
-| `PD_PREFILL_NIC` / `PD_DECODE_NIC` | 自动 | 拥有本角色服务 IP 的网卡 |
+| `PD_PREFILL_NIC` / `PD_DECODE_NIC` | `enp145s0f0` | 两机已确认的 RoCE 网卡；显式设为空则用 `ip` 自动识别 |
 | `PD_ASCEND_GLOBAL_RESOURCE_CONFIG` | 空 | 默认 UB 保持为空；UBoE 才显式设置协议 |
 | `PD_PROXY_WAIT_S` / `PD_SKIP_BACKEND_WAIT` | `36000` / `0` | Proxy 后端等待时间 / 跳过等待 |
 

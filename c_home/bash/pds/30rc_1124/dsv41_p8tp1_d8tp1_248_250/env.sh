@@ -25,11 +25,14 @@ export PD_PREFILL_MODEL="${PD_PREFILL_MODEL:-$PD_MODEL}"
 export PD_DECODE_MODEL="${PD_DECODE_MODEL:-$PD_MODEL}"
 export PD_SERVED_MODEL_NAME="${PD_SERVED_MODEL_NAME:-dsv41}"
 
-# Empty means discover the interface that owns the role's service IP. Set
-# PD_NIC_NAME for both hosts, or PD_PREFILL_NIC / PD_DECODE_NIC independently.
-export PD_NIC_NAME="${PD_NIC_NAME:-}"
-export PD_PREFILL_NIC="${PD_PREFILL_NIC:-$PD_NIC_NAME}"
-export PD_DECODE_NIC="${PD_DECODE_NIC:-$PD_NIC_NAME}"
+# enp145s0f0 is the RoCE NIC on both 248 and 250 (confirmed by the operator).
+# The official minimal containers need not contain iproute2, so do not rely on
+# auto-detection by default. Set any of these explicitly empty to auto-detect
+# with `ip`, or set them to another NIC. Unset and empty are intentionally
+# different here, hence ${name-default} instead of ${name:-default}.
+export PD_NIC_NAME="${PD_NIC_NAME-enp145s0f0}"
+export PD_PREFILL_NIC="${PD_PREFILL_NIC-$PD_NIC_NAME}"
+export PD_DECODE_NIC="${PD_DECODE_NIC-$PD_NIC_NAME}"
 
 export PD_PREFILL_DP_SIZE=8
 export PD_PREFILL_TP_SIZE=1
@@ -101,9 +104,17 @@ pd_runtime_env() {
     if [[ $PD_DRY_RUN == 1 ]]; then
       nic='<auto-detect-on-host>'
     else
-      pd_error "cannot find a NIC owning $host; set PD_${role^^}_NIC explicitly"
+      if ! command -v ip >/dev/null 2>&1; then
+        pd_error "the ip command is unavailable; set PD_${role^^}_NIC explicitly (enp145s0f0 on this host)"
+      else
+        pd_error "cannot find a NIC owning $host; set PD_${role^^}_NIC explicitly"
+      fi
       exit 6
     fi
+  fi
+  if [[ $PD_DRY_RUN != 1 && -d /sys/class/net && ! -d /sys/class/net/$nic ]]; then
+    pd_error "NIC $nic does not exist under /sys/class/net; set PD_${role^^}_NIC to the service NIC"
+    exit 6
   fi
   export PD_LOCAL_NIC=$nic
 
@@ -127,8 +138,9 @@ pd_runtime_env() {
   else
     unset ASCEND_GLOBAL_RESOURCE_CONFIG
   fi
-  # The native 950DT recipe does not set an intra-node RoCE HCCL override.
-  unset HCCL_INTRA_ROCE_ENABLE
+  # Match the centralized Mooncake reference package: use RoCE for intra-node
+  # HCCL. Mooncake P/D still uses its native 950DT default UB parameter plane.
+  export HCCL_INTRA_ROCE_ENABLE="${HCCL_INTRA_ROCE_ENABLE:-1}"
 }
 
 pd_require_model() {
