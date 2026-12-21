@@ -19,6 +19,11 @@ for ((index = 0; index < PD_PREFILL_DP_SIZE * PD_PREFILL_TP_SIZE; index++)); do
 done
 pd_preflight "${ports[@]}"
 
+spec_args=()
+if [[ $PD_ENABLE_DSPARK == 1 ]]; then
+  spec_args=(--speculative-config '{"method":"dspark","num_speculative_tokens":'"$PD_NUM_SPECULATIVE_TOKENS"',"enforce_eager":true}')
+fi
+
 pd_prefill_rank() {
   local rank=$1
   export ASCEND_RT_VISIBLE_DEVICES="$(pd_rank_devices "$rank" "$PD_PREFILL_TP_SIZE")"
@@ -37,7 +42,7 @@ pd_prefill_rank() {
     --max-model-len "$PD_MAX_MODEL_LEN" \
     --max-num-batched-tokens "$PD_PREFILL_MAX_NUM_BATCHED_TOKENS" \
     --max-num-seqs "$PD_PREFILL_MAX_NUM_SEQS" \
-    --speculative-config '{"method":"dspark","num_speculative_tokens":'"$PD_NUM_SPECULATIVE_TOKENS"',"enforce_eager":true}' \
+    ${spec_args[@]+"${spec_args[@]}"} \
     --trust-remote-code \
     --block-size "$PD_BLOCK_SIZE" \
     --tokenizer-mode deepseek_v41 \

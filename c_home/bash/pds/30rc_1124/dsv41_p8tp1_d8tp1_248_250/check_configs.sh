@@ -76,6 +76,7 @@ p_kv = int(expected("PD_PREFILL_KV_PORT_BASE", "28010"))
 d_kv = int(expected("PD_DECODE_KV_PORT_BASE", "29010"))
 proxy_port = expected("PD_PROXY_PORT", "9060")
 offset = int(expected("PD_DEVICE_OFFSET", "0"))
+dspark_enabled = expected("PD_ENABLE_DSPARK", "1") == "1"
 p_nic = expected("PD_PREFILL_NIC", expected("PD_NIC_NAME", "enp145s0f0"))
 d_nic = expected("PD_DECODE_NIC", expected("PD_NIC_NAME", "enp145s0f0"))
 assert p_kv >= 28000 and d_kv >= 28000, "eight-NPU KV bases must be >= 28000"
@@ -150,12 +151,15 @@ for role, records, host, port, rpc, kv_base, kv_role, nic in (
         kv_shapes.append(extra)
         engram = json.loads(flag(argv, "--engram-config"))
         assert engram == {"cpu_offload": True, "dp_shared_memory": True}
-        spec = json.loads(flag(argv, "--speculative-config"))
-        assert spec == {
-            "method": "dspark",
-            "num_speculative_tokens": int(expected("PD_NUM_SPECULATIVE_TOKENS", "5")),
-            "enforce_eager": role == "prefill",
-        }
+        if dspark_enabled:
+            spec = json.loads(flag(argv, "--speculative-config"))
+            assert spec == {
+                "method": "dspark",
+                "num_speculative_tokens": int(expected("PD_NUM_SPECULATIVE_TOKENS", "5")),
+                "enforce_eager": role == "prefill",
+            }
+        else:
+            assert not has(argv, "--speculative-config")
 
         additional = json.loads(flag(argv, "--additional-config"))
         assert additional["enable_cpu_binding"] is True

@@ -153,6 +153,7 @@ PD_DECODE_NIC=enp145s0f0 bash decode.sh
 | --- | --- | --- |
 | `PD_MODEL` | `/weight/DeepSeek-V4.1-Flash-1214` | 两机共同的 MXFP 权重路径 |
 | `PD_PREFILL_MODEL` / `PD_DECODE_MODEL` | `$PD_MODEL` | 分机覆盖权重路径 |
+| `PD_ENABLE_DSPARK` | `1` | `1` = 官方 DSpark 配置；`0` = P/D 均不传 speculation，用于与边云式做 DSpark-off 对比 |
 | `CODEBASE_DIR` | `/vllm-workspace` | `vllm/`、`vllm-ascend/` 的父目录 |
 | `PD_ASCEND_DIR` | `$CODEBASE_DIR/vllm-ascend/examples/disaggregated_prefill_v1` | 上游 proxy 所在目录 |
 | `PD_PREFILL_NIC` / `PD_DECODE_NIC` | `enp145s0f0` | 两机已确认的 RoCE 网卡；显式设为空则用 `ip` 自动识别 |
@@ -162,6 +163,9 @@ PD_DECODE_NIC=enp145s0f0 bash decode.sh
 修改主机或 DP/TP 后，应按仓规范同步重命名目录。`check_configs.sh` 会检查实际 dry-run 的
 IP、端口、DP/TP、卡映射、950DT 环境、P/D KV 形状及 Proxy 端点，防止只改一处造成漂移。
 
+与 `../dsv41_p8tp1_d8tp1_150_248_250` 做边云/集中式性能对比时，两边均设
+`PD_ENABLE_DSPARK=0`，并使用相同输入/输出长度、并发、warmup、seed、流式设置和日志级别。
+
 ## 7. 本机校验记录与边界
 
 | 检查 | 方法 | 结果 |
@@ -169,6 +173,7 @@ IP、端口、DP/TP、卡映射、950DT 环境、P/D KV 形状及 Proxy 端点�
 | Shell 语法 | Git Bash `bash -n`：env / prefill / decode / start_proxy / verify_dp / check_configs | **PASS（6/6）** |
 | 行尾 | 检查上述 6 个 shell 文件是否含 CR | **PASS，全部 LF** |
 | Dry-run | `check_configs.sh` 实际执行 P / D / Proxy dry-run | **PASS：8P + 8D + 1 Proxy，共 17 条记录** |
+| DSpark-off dry-run | `PD_ENABLE_DSPARK=0 bash check_configs.sh` | **PASS：P/D 均不传 speculation** |
 | 引擎参数与环境 | 逐 rank 校验 DP/TP、卡映射、MXFP/V2、UB、HCCL、调度参数及所有 JSON | **PASS** |
 | KV 与 Proxy | P/D 的 DP8/TP1 声明一致；KV base 均 ≥ 28000；Proxy 为 8 个 248 端点 + 8 个 250 端点 | **PASS** |
 | 公共运行函数 | 模拟 3 个正常 rank 及日志，再让 rank 2 返回 42、其余 rank 常驻 | **PASS：正常路径/日志成功；失败返回 42，3 秒内停止其余 rank** |

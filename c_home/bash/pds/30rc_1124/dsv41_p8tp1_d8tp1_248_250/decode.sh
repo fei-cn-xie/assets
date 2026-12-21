@@ -19,6 +19,11 @@ for ((index = 0; index < PD_DECODE_DP_SIZE * PD_DECODE_TP_SIZE; index++)); do
 done
 pd_preflight "${ports[@]}"
 
+spec_args=()
+if [[ $PD_ENABLE_DSPARK == 1 ]]; then
+  spec_args=(--speculative-config '{"method":"dspark","num_speculative_tokens":'"$PD_NUM_SPECULATIVE_TOKENS"',"enforce_eager":false}')
+fi
+
 pd_decode_rank() {
   local rank=$1
   export ASCEND_RT_VISIBLE_DEVICES="$(pd_rank_devices "$rank" "$PD_DECODE_TP_SIZE")"
@@ -46,7 +51,7 @@ pd_decode_rank() {
     --enable-auto-tool-choice \
     --gpu-memory-utilization "$PD_DECODE_GPU_MEM_UTIL" \
     --quantization deepseek_v4_fp8 \
-    --speculative-config '{"method":"dspark","num_speculative_tokens":'"$PD_NUM_SPECULATIVE_TOKENS"',"enforce_eager":false}' \
+    ${spec_args[@]+"${spec_args[@]}"} \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
     --kv-transfer-config '{"kv_connector":"MooncakeHybridConnector","kv_role":"kv_consumer","kv_port":'"$PD_DECODE_KV_PORT_BASE"',"kv_connector_extra_config":{"prefill":{"dp_size":'"$PD_PREFILL_DP_SIZE"',"tp_size":'"$PD_PREFILL_TP_SIZE"'},"decode":{"dp_size":'"$PD_DECODE_DP_SIZE"',"tp_size":'"$PD_DECODE_TP_SIZE"'}}}' \
     --engram-config '{"cpu_offload":true,"dp_shared_memory":true}' \
