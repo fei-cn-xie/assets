@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Centralized PD proxy on 76.76.26.248:1999. This is the upstream Mooncake PD
+# Centralized PD proxy on 76.76.26.248:9060. This is the upstream Mooncake PD
 # proxy, not the LWD proxy used by the old three-node package.
 set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

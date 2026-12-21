@@ -12,7 +12,7 @@
 ## 1. 拓扑
 
 ```text
-client ──1999──▶ PD proxy (248, CPU)
+client ──9060──▶ PD proxy (248, CPU)
                     ├── 248:7100-7107  Prefill DP8/TP1/EP8, NPU 0-7
                     └── 250:7100-7107  Decode  DP8/TP1/EP8, NPU 0-7
                                       P → D KV: MooncakeHybridConnector / 默认 UB
@@ -22,7 +22,7 @@ client ──1999──▶ PD proxy (248, CPU)
 | --- | --- | --- | --- |
 | Prefill | `76.76.26.248` | NPU `0-7`，**8 DP × 1 TP / EP8** | API `7100-7107`、DP RPC `12321`、KV `28010-28017` |
 | Decode | `76.76.26.250` | NPU `0-7`，**8 DP × 1 TP / EP8** | API `7100-7107`、DP RPC `12321`、KV consumer `29010-29017` |
-| PD Proxy | `76.76.26.248` | CPU，上游 non-layerwise proxy | **`1999`** |
+| PD Proxy | `76.76.26.248` | CPU，上游 non-layerwise proxy | **`9060`** |
 
 每个 DP rank 是一个独立的 `vllm serve` 进程，使用 `--data-parallel-size-local 1`；rank `r` 使用卡 `r`
 和 API 端口 `7100+r`。P、D 是不同主机上的独立 DP group，所以可复用 RPC 端口 `12321`。
@@ -128,7 +128,7 @@ bash verify_dp.sh --role proxy --quick
 手工请求：
 
 ```bash
-curl --noproxy '*' -sS http://76.76.26.248:1999/v1/chat/completions \
+curl --noproxy '*' -sS http://76.76.26.248:9060/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"dsv41","messages":[{"role":"user","content":"用一句话介绍杭州。"}],"temperature":0,"max_completion_tokens":32}'
 ```

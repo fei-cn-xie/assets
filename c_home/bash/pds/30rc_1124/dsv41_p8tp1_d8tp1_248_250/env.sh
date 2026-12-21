@@ -2,7 +2,7 @@
 # Shared environment for centralized DeepSeek-V4.1-Flash PD disaggregation:
 #   prefill 76.76.26.248  NPU 0-7  DP=8 TP=1  kv_producer 28010-28017
 #   decode  76.76.26.250  NPU 0-7  DP=8 TP=1  kv_consumer 29010
-#   proxy   76.76.26.248:1999
+#   proxy   76.76.26.248:9060
 #
 # Engine flags follow the native 950DT DP8/TP1 recipe in vllm-ascend v0.30.0
 # DeepSeek-V4.1-Flash section 5.2.1. KV base ports move out of the eight-NPU
@@ -50,7 +50,7 @@ export PD_DECODE_MAX_NUM_SEQS="${PD_DECODE_MAX_NUM_SEQS:-64}"
 export PD_PREFILL_MAX_NUM_BATCHED_TOKENS="${PD_PREFILL_MAX_NUM_BATCHED_TOKENS:-4096}"
 export PD_DECODE_MAX_NUM_BATCHED_TOKENS="${PD_DECODE_MAX_NUM_BATCHED_TOKENS:-1024}"
 
-export PD_PROXY_PORT="${PD_PROXY_PORT:-1999}"
+export PD_PROXY_PORT="${PD_PROXY_PORT:-9060}"
 export PD_PREFILL_PORT_BASE="${PD_PREFILL_PORT_BASE:-7100}"
 export PD_DECODE_PORT_BASE="${PD_DECODE_PORT_BASE:-7100}"
 export PD_PREFILL_DP_RPC_PORT="${PD_PREFILL_DP_RPC_PORT:-12321}"
