@@ -1,0 +1,71 @@
+# Restricted LWD edge/cloud PD topology for feat/lwd-cloud-v2.
+# One A2 edge (150), one A5 Prefill cloud (248), one A5 Decode cloud (250).
+# Every cloud DP rank has independent ctrl/data/coord endpoints. The edge never
+# listens. PD uses tail token IDs; no speculative decoding is configured.
+deployment:
+  mode: 0
+  scene: lwd_cluster
+  edges_num: 1
+  clouds_num: 2
+  data_plane_comm: host
+  data_plane_host:
+    # 8 blocks x 16 connections x (192 + 32) MiB = 28 GiB on the edge.
+    # A cloud rank owns one connection: 1792 MiB. The 96 GiB/rank gate is not hit.
+    up_buffer_size: 192
+    down_buffer_size: 32
+    deployment: in_process
+  pd:
+    enabled: true
+    # V2 Engram Decode must recover lookback from the tail token ID, not a tail
+    # embedding. The edge supplies the preceding IDs for the Engram window.
+    decode_tail_token_id: true
+    max_inflight_windows: 4
+    request_ttl_s: 1800.0
+feature_ctrl:
+  enable_early_recv: true
+control_plane:
+  handshake_timeout_s: 3600.0
+edges:
+  - id: 0
+    dp:
+      - dp_idx: 0
+        addr: 76.76.26.150
+    coordination:
+      enabled: true
+      pd_proxy_url: http://76.76.26.248:8650/v1/chat/completions
+      tenant_key_file: /vllm-workspace/lwd_tenant.key
+      consumer_id: edge-150
+clouds:
+  - id: 0
+    stage_role: prefill
+    coordination:
+      enabled: true
+      listen_host: 76.76.26.248
+      enforce_mm_abi_match: false
+    dp:
+      - {dp_idx: 0, addr: 76.76.26.248, ctrl_port: 6260, data_port: 7260, coord_port: 8460}
+      - {dp_idx: 1, addr: 76.76.26.248, ctrl_port: 6261, data_port: 7261, coord_port: 8461}
+      - {dp_idx: 2, addr: 76.76.26.248, ctrl_port: 6262, data_port: 7262, coord_port: 8462}
+      - {dp_idx: 3, addr: 76.76.26.248, ctrl_port: 6263, data_port: 7263, coord_port: 8463}
+      - {dp_idx: 4, addr: 76.76.26.248, ctrl_port: 6264, data_port: 7264, coord_port: 8464}
+      - {dp_idx: 5, addr: 76.76.26.248, ctrl_port: 6265, data_port: 7265, coord_port: 8465}
+      - {dp_idx: 6, addr: 76.76.26.248, ctrl_port: 6266, data_port: 7266, coord_port: 8466}
+      - {dp_idx: 7, addr: 76.76.26.248, ctrl_port: 6267, data_port: 7267, coord_port: 8467}
+  - id: 1
+    stage_role: decode
+    coordination:
+      enabled: true
+      listen_host: 76.76.26.250
+      enforce_mm_abi_match: false
+    dp:
+      - {dp_idx: 0, addr: 76.76.26.250, ctrl_port: 6270, data_port: 7270, coord_port: 8470}
+      - {dp_idx: 1, addr: 76.76.26.250, ctrl_port: 6271, data_port: 7271, coord_port: 8471}
+      - {dp_idx: 2, addr: 76.76.26.250, ctrl_port: 6272, data_port: 7272, coord_port: 8472}
+      - {dp_idx: 3, addr: 76.76.26.250, ctrl_port: 6273, data_port: 7273, coord_port: 8473}
+      - {dp_idx: 4, addr: 76.76.26.250, ctrl_port: 6274, data_port: 7274, coord_port: 8474}
+      - {dp_idx: 5, addr: 76.76.26.250, ctrl_port: 6275, data_port: 7275, coord_port: 8475}
+      - {dp_idx: 6, addr: 76.76.26.250, ctrl_port: 6276, data_port: 7276, coord_port: 8476}
+      - {dp_idx: 7, addr: 76.76.26.250, ctrl_port: 6277, data_port: 7277, coord_port: 8477}
+instance_links:
+  - {edge: 0, cloud: 0}
+  - {edge: 0, cloud: 1}
