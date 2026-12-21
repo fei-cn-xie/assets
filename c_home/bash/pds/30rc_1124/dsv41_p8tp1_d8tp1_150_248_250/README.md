@@ -113,6 +113,9 @@ Decode 还保留 `combine_quant_mode:4`、`scheduler_config.recompute_scheduler_
 # 三台机器分别先做静态检查（不占 NPU）
 bash check_topology.sh
 
+# 248/250：加载权重前，再分别做真实 RootInfo/EID 检查
+bash check_rootinfo.sh
+
 # 248：Prefill 云（一个前台终端，8 个 rank）
 bash cloud_p.sh
 
@@ -129,6 +132,9 @@ bash edge.sh
 每个 rank 一个 `vllm serve` 进程。日志位于 `logs/prefill-rank0..7.log`、
 `logs/decode-rank0..7.log`、`logs/edge.log` 和 `logs/proxy.log`。
 任一 rank 非零退出会停止同组其它 rank。
+
+如果暂时不想启动任何引擎，也可以只运行 `bash check_rootinfo.sh`；它只读取
+`/etc/hccl_rootinfo.json` 和 `hccn_tool -g -dev_info` 的输出，不加载模型、不占用 NPU 计算资源。
 
 ## 6. 验证与性能对比
 
@@ -160,7 +166,7 @@ bash start_proxy.sh --dry-run
 
 | 检查 | 结果 |
 | --- | --- |
-| `bash -n`（env / edge / cloud_p / cloud_d / start_proxy / verify / check_topology） | **PASS（6/6）** |
+| `bash -n`（env / edge / cloud_p / cloud_d / start_proxy / verify / check_topology / check_rootinfo） | **PASS（7/7）** |
 | 1 edge + 8 Prefill + 8 Decode + 1 Proxy dry-run | **PASS（18 条）** |
 | 拓扑 schema、tail ID、V2/MXFP、KV、Proxy、LF 行尾 | **PASS；上游 digest `fcaa9767ce33ae3c`** |
 | 集中式 `PD_ENABLE_DSPARK=0` 对比模式 | **PASS** |
