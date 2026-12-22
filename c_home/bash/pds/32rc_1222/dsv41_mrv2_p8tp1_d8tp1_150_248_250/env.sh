@@ -23,6 +23,9 @@ LWD_EDGE_HOST="${LWD_EDGE_HOST:-76.76.26.150}"
 # rc_verbs resource). Verified with `ip -br addr` and `ibv_devinfo`.
 LWD_EDGE_NIC="${LWD_EDGE_NIC:-enp125s0f0}"
 LWD_EDGE_UCX_DEVICES="${LWD_EDGE_UCX_DEVICES:-rocep125s0f0:1,enp125s0f0}"
+# RoCE GID index of that HCA. Empty keeps UCX automatic; set it when
+# uct_iface_open reports INVALID_ADDR on this card.
+LWD_EDGE_UCX_GID_INDEX="${LWD_EDGE_UCX_GID_INDEX:-}"
 LWD_EDGE_MODEL="${LWD_EDGE_MODEL:-/home/weight/DeepSeek-V4.1-Flash-1214}"
 LWD_PREFILL_HOST="${LWD_PREFILL_HOST:-76.76.26.248}"
 LWD_PREFILL_NIC="${LWD_PREFILL_NIC:-enp145s0f0}"
@@ -124,7 +127,11 @@ lwd_host_env() {
   export HCCL_SOCKET_IFNAME="$nic"
   if [[ $role == edge ]]; then
     export HCCL_IF_IP="$host"
-    unset UCX_IB_GID_INDEX
+    if [[ -n $LWD_EDGE_UCX_GID_INDEX ]]; then
+      export UCX_IB_GID_INDEX="$LWD_EDGE_UCX_GID_INDEX"
+    else
+      unset UCX_IB_GID_INDEX
+    fi
   else
     # enp145s0f0 owns 51.x, not the 76.x service address: let HCCL read the
     # address of the NIC itself instead of forcing an unrelated service IP.

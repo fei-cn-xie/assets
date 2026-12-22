@@ -168,7 +168,11 @@ check(env["ASCEND_RT_VISIBLE_DEVICES"] == "1", "edge must use NPU 1")
 check(env["HCCL_IF_IP"] == "76.76.26.150", "edge HCCL_IF_IP must match its service NIC")
 check(env["HCCL_SOCKET_IFNAME"] == "enp125s0f0", "edge RoCE NIC must be enp125s0f0")
 check(env["UCX_NET_DEVICES"] == "rocep125s0f0:1,enp125s0f0", "edge UCX devices must match its only rc_verbs HCA")
-check(env["UCX_IB_GID_INDEX"] is None, "edge UCX GID must remain automatic")
+expected_edge_gid = os.environ.get("LWD_EDGE_UCX_GID_INDEX", "")
+check(
+    env["UCX_IB_GID_INDEX"] == (expected_edge_gid or None),
+    "edge UCX GID must match LWD_EDGE_UCX_GID_INDEX (empty keeps it automatic)",
+)
 
 argv = proxy["command"]
 check(argv[1] == "-m" and argv[2] == "vllm.v1.lwd_control.pd.proxy", "must use the LWD control-plane proxy")
