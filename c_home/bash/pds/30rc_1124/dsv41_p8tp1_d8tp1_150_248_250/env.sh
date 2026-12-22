@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restricted LWD edge/cloud PD deployment of DeepSeek-V4.1-Flash-1214 on
-# feat/lwd-cloud-v2:
+# feat/lwd-pd-v0.32.0-mrv2:
 #   edge    76.76.26.150  NPU 1    TP=1 DP=1   -> client API 9060
 #   cloud 0 76.76.26.248  NPU 0-7  DP=8 TP=1   prefill, Mooncake producer
 #   cloud 1 76.76.26.250  NPU 0-7  DP=8 TP=1   decode, Mooncake consumer

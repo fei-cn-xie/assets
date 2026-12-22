@@ -1,7 +1,7 @@
 # dsv41_p8tp1_d8tp1_150_248_250：DeepSeek‑V4.1 边云式 PD 分离（A5 验证包）
 
 > **状态：仅用于 150 + 248 + 250 真机验证，不是生产通用配置。**
-> 必须使用两个代码仓的 `feat/lwd-cloud-v2` 分支。当前 V2 代码只开放本文列出的受限路径；未通过 A5 真机验证前，不承诺能启动或产生性能数据。
+> 必须使用两个代码仓的 `feat/lwd-pd-v0.32.0-mrv2` 分支。当前 V2 代码只开放本文列出的受限路径；未通过 A5 真机验证前，不承诺能启动或产生性能数据。
 
 本包用于与集中式包 `../dsv41_p8tp1_d8tp1_248_250` 做 **DSpark-off** 性能对比：
 
@@ -41,26 +41,26 @@ client ──9060──▶ edge (150, NPU 1)
 Decode 还保留 `combine_quant_mode:4`、`scheduler_config.recompute_scheduler_enable:true`。
 云端 API server 仅绑回环 `127.0.0.1:7100-7107`；客户端只访问边端 9060。
 
-## 2. 首版硬限制
+## 2. 当前硬限制
 
-当前 `feat/lwd-cloud-v2` 代码在加载权重前拒绝以下组合：
+当前 `feat/lwd-pd-v0.32.0-mrv2` 代码在加载权重前拒绝以下组合：
 
-- 任意 speculative configuration（包括 DSpark、MTP）；
-- 实际图片等多模态输入；
-- TP / PP / PCP / DCP 任一不是 1；
-- Decode 未启用 `decode_tail_token_id`；
-- 不匹配的 P/D packed-page KV 几何。
+- `decode_tail_token_id=false`；
+- `unembed_vocab_groups>1`；
+- PCP / DCP / DBO / batch-sharded sampling；
+- DSpark adaptive verification；
+- 非空的 PD replay 元数据（V1 SWA replay 尚未迁移到 MRV2）。
 
 其它限制：
 
-- FULL Engram graph producer 遇到 external UP hashes 会 **fail-fast**；Decode 的 native tail-ID 路径有专门测试，不能把这个限制理解成所有 FULL 模式都被禁止。
-- Batch-sharded sampling 未开放；首版按 TP=1 验证。
-- 当前只做了 **52 项 CPU/接口测试**，没有完成 A5 真实 graph/NPU 验证。
+- 标准 MTP / DSpark 已接入 MRV2；本包为集中式公平对比而关闭 speculation。
+- FULL Engram graph producer 已接入 external hashes；Decode 使用 native tail-ID lookback。
+- 当前只做了 **10 项 CPU/接口回归测试**，没有完成 A5 真实 graph/NPU 验证。
 - V1 LWD 行为保持原样，不能用本包的 V2 配置去启动其它模型。
 
 ## 3. 必须满足的主机与容器条件
 
-1. **两个代码仓都为 `feat/lwd-cloud-v2`**，三台机器放在 `/vllm-workspace/{vllm,vllm-ascend}`。
+1. **两个代码仓都为 `feat/lwd-pd-v0.32.0-mrv2`**，三台机器放在 `/vllm-workspace/{vllm,vllm-ascend}`。
 2. 三台容器使用 `--net=host --ipc=host`；Engram CPU offload 需要足够主机内存与共享内存。
 3. 248/250 都必须将本机当前 RootInfo 只读挂载到容器：
 

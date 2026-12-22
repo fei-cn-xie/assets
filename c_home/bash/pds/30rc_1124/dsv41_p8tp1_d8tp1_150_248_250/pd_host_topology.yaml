@@ -1,4 +1,4 @@
-# Restricted LWD edge/cloud PD topology for feat/lwd-cloud-v2.
+# Restricted LWD edge/cloud PD topology for feat/lwd-pd-v0.32.0-mrv2.
 # One A2 edge (150), one A5 Prefill cloud (248), one A5 Decode cloud (250).
 # Every cloud DP rank has independent ctrl/data/coord endpoints. The edge never
 # listens. PD uses tail token IDs; no speculative decoding is configured.
