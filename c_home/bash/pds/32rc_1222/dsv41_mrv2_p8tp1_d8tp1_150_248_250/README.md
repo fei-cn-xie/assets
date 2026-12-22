@@ -25,7 +25,9 @@ client ──9060──▶ edge (150, NPU 1, V2)
 - 权重：150 `/home/weight/DeepSeek-V4.1-Flash-1214`；248/250 `/weight/DeepSeek-V4.1-Flash-1214`（MXFP）。
 - 量化：三个角色统一 `--quantization deepseek_v4_fp8`。
 - 所有角色**不传 speculative config**；Decode 使用 `deployment.pd.decode_tail_token_id=true`。
-- 网卡 / UCX：150 `enp131s0f0` + `rocep131s0f0:1,enp131s0f0`（GID 自动）；
+- 网卡 / UCX：150 `enp125s0f0` + `rocep125s0f0:1,enp125s0f0`（GID 自动）。该机 `76.76.26.150`
+  挂在 `enp125s0f0`，且 UCX 只把 `rocep125s0f0` 枚举为 rc_verbs 资源（`rocep131s0f0` 属于
+  `135.150.x` 那张卡，没有 rc_verbs 资源）；
   248/250 `enp145s0f0` + `rocep145s0f0:1,enp145s0f0`，**GID 0**。
 - 248/250 的 `HCCL_IF_IP` 保持 unset（`enp145s0f0` 实际地址是 `51.x`，不是 `76.x` 服务地址）；
   `HCCL_INTRA_ROCE_ENABLE` 全程 unset，950DT 不支持。

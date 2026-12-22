@@ -18,8 +18,11 @@ LWD_PROXY_CONFIG="${LWD_PROXY_CONFIG:-$LWD_SCRIPT_DIR/pd_proxy.json}"
 LWD_LOG_DIR="${LWD_LOG_DIR:-$LWD_SCRIPT_DIR/logs}"
 
 LWD_EDGE_HOST="${LWD_EDGE_HOST:-76.76.26.150}"
-LWD_EDGE_NIC="${LWD_EDGE_NIC:-enp131s0f0}"
-LWD_EDGE_UCX_DEVICES="${LWD_EDGE_UCX_DEVICES:-rocep131s0f0:1,enp131s0f0}"
+# 76.76.26.150 lives on enp125s0f0, and rocep125s0f0 is the only HCA UCX
+# exposes as rc_verbs on this host (rocep131s0f0 carries 135.150.x and has no
+# rc_verbs resource). Verified with `ip -br addr` and `ibv_devinfo`.
+LWD_EDGE_NIC="${LWD_EDGE_NIC:-enp125s0f0}"
+LWD_EDGE_UCX_DEVICES="${LWD_EDGE_UCX_DEVICES:-rocep125s0f0:1,enp125s0f0}"
 LWD_EDGE_MODEL="${LWD_EDGE_MODEL:-/home/weight/DeepSeek-V4.1-Flash-1214}"
 LWD_PREFILL_HOST="${LWD_PREFILL_HOST:-76.76.26.248}"
 LWD_PREFILL_NIC="${LWD_PREFILL_NIC:-enp145s0f0}"

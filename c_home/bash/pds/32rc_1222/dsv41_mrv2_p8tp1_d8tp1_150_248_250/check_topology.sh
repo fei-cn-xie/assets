@@ -166,6 +166,8 @@ check(not has(argv, "--speculative-config"), "edge must not carry speculation")
 check(env["VLLM_USE_V2_MODEL_RUNNER"] == "1", "the PD handshake requires a V2 edge")
 check(env["ASCEND_RT_VISIBLE_DEVICES"] == "1", "edge must use NPU 1")
 check(env["HCCL_IF_IP"] == "76.76.26.150", "edge HCCL_IF_IP must match its service NIC")
+check(env["HCCL_SOCKET_IFNAME"] == "enp125s0f0", "edge RoCE NIC must be enp125s0f0")
+check(env["UCX_NET_DEVICES"] == "rocep125s0f0:1,enp125s0f0", "edge UCX devices must match its only rc_verbs HCA")
 check(env["UCX_IB_GID_INDEX"] is None, "edge UCX GID must remain automatic")
 
 argv = proxy["command"]
