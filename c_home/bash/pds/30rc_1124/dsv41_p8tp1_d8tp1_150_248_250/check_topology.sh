@@ -7,7 +7,7 @@ set --
 # shellcheck source=env.sh
 source "$SCRIPT_DIR/env.sh"
 
-scripts=(env.sh edge.sh cloud_p.sh cloud_d.sh start_proxy.sh verify_dp.sh check_topology.sh check_rootinfo.sh)
+scripts=(env.sh edge.sh cloud_p.sh cloud_d.sh start_proxy.sh verify_dp.sh check_topology.sh)
 for script in "${scripts[@]}"; do
   bash -n "$SCRIPT_DIR/$script"
   if grep -q $'\r' "$SCRIPT_DIR/$script"; then
