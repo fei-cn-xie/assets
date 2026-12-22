@@ -3,7 +3,7 @@
 > **状态：仅用于 150 + 248 + 250 真机验证，不是生产通用配置。**
 > 必须使用两个代码仓的 `feat/lwd-pd-v0.32.0-mrv2` 分支。当前 V2 代码只开放本文列出的受限路径；未通过 A5 真机验证前，不承诺能启动或产生性能数据。
 
-本包用于与集中式包 `../dsv41_p8tp1_d8tp1_248_250` 做 **DSpark-off** 性能对比：
+本包用于与集中式包 `../../30rc_1124/dsv41_p8tp1_d8tp1_248_250` 做 **DSpark-off** 性能对比：
 
 - 边端 `76.76.26.150`：A2 / V1，负责分词、embedding、采样与对外 API **9060**。
 - Prefill 云 `76.76.26.248`：950DT / V2，8 个 DP rank、TP=1、EP8，NPU `0-7`。
@@ -119,6 +119,9 @@ bash cloud_d.sh
 
 # 248：等 P/D 引擎就绪后启动 LWD proxy
 bash start_proxy.sh
+
+# 32.0 的 proxy 会同时读取 pd_proxy.json 和 pd_host_topology.yaml，
+# 启动脚本已传入 --config 与 --topology。
 
 # 150：最后启动边端；脚本会先等所有云端端口与 proxy
 bash edge.sh

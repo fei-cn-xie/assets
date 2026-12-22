@@ -27,10 +27,15 @@ if [[ ! -f $LWD_PROXY_CONFIG ]]; then
   printf '[lwd][preflight] ERROR: %s not found (per-DP target list for the LWD proxy)\n' "$LWD_PROXY_CONFIG" >&2
   exit 5
 fi
+if [[ ! -f $LWD_TOPOLOGY ]]; then
+  printf '[lwd][preflight] ERROR: %s not found (required by the 32.0 LWD proxy)\n' "$LWD_TOPOLOGY" >&2
+  exit 5
+fi
 
 lwd_preflight "$LWD_PROXY_PORT"
 
 lwd_run proxy "$LWD_PYTHON" -m vllm.v1.lwd_control.pd.proxy \
   --config "$LWD_PROXY_CONFIG" \
+  --topology "$LWD_TOPOLOGY" \
   --host "$LWD_PROXY_HOST" \
   --port "$LWD_PROXY_PORT"

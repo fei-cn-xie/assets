@@ -163,7 +163,7 @@ PD_DECODE_NIC=enp145s0f0 bash decode.sh
 修改主机或 DP/TP 后，应按仓规范同步重命名目录。`check_configs.sh` 会检查实际 dry-run 的
 IP、端口、DP/TP、卡映射、950DT 环境、P/D KV 形状及 Proxy 端点，防止只改一处造成漂移。
 
-与 `../dsv41_p8tp1_d8tp1_150_248_250` 做边云/集中式性能对比时，两边均设
+与 `../../32rc_1222/dsv41_p8tp1_d8tp1_150_248_250` 做边云/集中式性能对比时，两边均设
 `PD_ENABLE_DSPARK=0`，并使用相同输入/输出长度、并发、warmup、seed、流式设置和日志级别。
 
 ## 7. 本机校验记录与边界
