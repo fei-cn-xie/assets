@@ -170,6 +170,8 @@ check(env["UCX_IB_GID_INDEX"] is None, "edge UCX GID must remain automatic")
 
 argv = proxy["command"]
 check(argv[1] == "-m" and argv[2] == "vllm.v1.lwd_control.pd.proxy", "must use the LWD control-plane proxy")
+check(pathlib.Path(flag(argv, "--topology")).resolve() == topology_path.resolve(), "proxy must receive the same topology as the engines")
+check(pathlib.Path(flag(argv, "--config")).resolve() == proxy_path.resolve(), "proxy must receive the package proxy config")
 check(flag(argv, "--host") == "76.76.26.248", "proxy host mismatch")
 check(flag(argv, "--port") == "8650", "proxy port mismatch")
 
