@@ -58,7 +58,7 @@ lwd_prefill_rank() {
     --enable-prefix-caching \
     --enforce-eager \
     --additional-config '{"enable_cpu_binding":true,"multistream_engram_overlap":false,"multistream_overlap_shared_expert":true,"multistream_dsv4_dsa_overlap":true,"lwd_config":{"path":'"$(lwd_topology_json)"',"role":"cloud","instance_id":0}}' \
-    --kv-transfer-config '{"kv_connector":"MooncakeHybridConnector","kv_role":"kv_producer","kv_port":'"$LWD_PREFILL_KV_PORT_BASE"',"kv_connector_extra_config":{"prefill":{"dp_size":8,"tp_size":1},"decode":{"dp_size":8,"tp_size":1}}}'
+    --kv-transfer-config '{"kv_connector":"MooncakeConnectorV2","kv_role":"kv_producer","kv_port":'"$LWD_PREFILL_KV_PORT_BASE"',"kv_connector_extra_config":{"prefill":{"dp_size":8,"tp_size":1},"decode":{"dp_size":8,"tp_size":1}}}'
 }
 
 lwd_run_ranks lwd_prefill_rank "$LWD_PREFILL_DP_SIZE"

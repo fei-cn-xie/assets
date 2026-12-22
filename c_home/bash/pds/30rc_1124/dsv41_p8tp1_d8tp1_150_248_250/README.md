@@ -8,7 +8,7 @@
 - 边端 `76.76.26.150`：A2 / V1，负责分词、embedding、采样与对外 API **9060**。
 - Prefill 云 `76.76.26.248`：950DT / V2，8 个 DP rank、TP=1、EP8，NPU `0-7`。
 - Decode 云 `76.76.26.250`：950DT / V2，8 个 DP rank、TP=1、EP8，NPU `0-7`。
-- P→D KV：`MooncakeHybridConnector`；边云数据面：host UCX / `in_process`。
+- P→D KV：`MooncakeConnectorV2`；边云数据面：host UCX / `in_process`。
 - **所有角色关闭 speculation**。Decode 使用 `deployment.pd.decode_tail_token_id=true`，否则 V2 Engram 无法恢复 lookback。
 
 ```text

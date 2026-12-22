@@ -143,7 +143,7 @@ for role, records, host, instance_id, kv_role, kv_base, api_base, rpc, master in
         additional = model_state(argv)["lwd_config"]
         check(additional["role"] == "cloud" and additional["instance_id"] == instance_id, f"{role} rank{rank}: LWD role mismatch")
         kv = json_flag(argv, "--kv-transfer-config")
-        check(kv["kv_connector"] == "MooncakeHybridConnector", f"{role} rank{rank}: connector mismatch")
+        check(kv["kv_connector"] == "MooncakeConnectorV2", f"{role} rank{rank}: connector mismatch")
         check(kv["kv_role"] == kv_role, f"{role} rank{rank}: KV role mismatch")
         check(kv["kv_port"] == kv_base, f"{role} rank{rank}: KV base mismatch")
         expected_shape = {"prefill": {"dp_size": 8, "tp_size": 1}, "decode": {"dp_size": 8, "tp_size": 1}}

@@ -59,7 +59,7 @@ lwd_decode_rank() {
     --enable-prefix-caching \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
     --additional-config '{"enable_cpu_binding":true,"multistream_engram_overlap":true,"multistream_overlap_shared_expert":true,"multistream_dsv4_dsa_overlap":true,"combine_quant_mode":4,"scheduler_config":{"recompute_scheduler_enable":true},"lwd_config":{"path":'"$(lwd_topology_json)"',"role":"cloud","instance_id":1}}' \
-    --kv-transfer-config '{"kv_connector":"MooncakeHybridConnector","kv_role":"kv_consumer","kv_port":'"$LWD_DECODE_KV_PORT_BASE"',"kv_connector_extra_config":{"prefill":{"dp_size":8,"tp_size":1},"decode":{"dp_size":8,"tp_size":1}}}'
+    --kv-transfer-config '{"kv_connector":"MooncakeConnectorV2","kv_role":"kv_consumer","kv_port":'"$LWD_DECODE_KV_PORT_BASE"',"kv_connector_extra_config":{"prefill":{"dp_size":8,"tp_size":1},"decode":{"dp_size":8,"tp_size":1}}}'
 }
 
 lwd_run_ranks lwd_decode_rank "$LWD_DECODE_DP_SIZE"
