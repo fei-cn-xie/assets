@@ -1,0 +1,1337 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="drawio" version="26.0.0" pages="7">
+  <diagram id="p1" name="1 总览：核心思想与一次调度步">
+    <mxGraphModel dx="1900" dy="1400" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1400" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p1_title" value="vLLM V1 Scheduler 核心工作原理" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=26;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="14" width="1100" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p1_sub" value="本页要回答：调度器每一步在做什么？ · 源码：vllm/v1/core/sched/scheduler.py（v0.35.0）&lt;br&gt;核心思想：不分 prefill / decode 阶段，每个请求只有 num_computed_tokens 追赶 num_tokens_with_spec，每步产出 {req_id: num_scheduled_tokens}" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=13;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="60" width="1160" height="48" as="geometry" />
+</mxCell>
+        <mxCell id="p1_legend" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#999999;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="1">
+  <mxGeometry x="1220" y="26" width="640" height="46" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lg0" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_legend">
+  <mxGeometry x="14" y="14" width="24" height="18" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lgt0" value="队列 / 预算" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;fontColor=#333333;" vertex="1" parent="p1_legend">
+  <mxGeometry x="44" y="11" width="80" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lg1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_legend">
+  <mxGeometry x="138" y="14" width="24" height="18" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lgt1" value="调度决策" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;fontColor=#333333;" vertex="1" parent="p1_legend">
+  <mxGeometry x="168" y="11" width="80" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lg2" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_legend">
+  <mxGeometry x="262" y="14" width="24" height="18" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lgt2" value="KV / 收尾" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;fontColor=#333333;" vertex="1" parent="p1_legend">
+  <mxGeometry x="292" y="11" width="80" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lg3" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_legend">
+  <mxGeometry x="386" y="14" width="24" height="18" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lgt3" value="抢占 / 异常" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;fontColor=#333333;" vertex="1" parent="p1_legend">
+  <mxGeometry x="416" y="11" width="80" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lg4" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_legend">
+  <mxGeometry x="510" y="14" width="24" height="18" as="geometry" />
+</mxCell>
+        <mxCell id="p1_lgt4" value="外部 / 循环" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;fontColor=#333333;" vertex="1" parent="p1_legend">
+  <mxGeometry x="540" y="11" width="80" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p1_A" value="EngineCore busy loop：每一步 = 一次模型 forward（EngineCore.step()）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="120" width="1820" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p1_A1" value="&lt;b&gt;① Scheduler.schedule()&lt;/b&gt;&lt;br&gt;决定本步每个请求算多少 token" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_A">
+  <mxGeometry x="40" y="45" width="300" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p1_A2" value="&lt;b&gt;② ModelRunner.execute_model()&lt;/b&gt;&lt;br&gt;GPU forward + 采样" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_A">
+  <mxGeometry x="480" y="45" width="320" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p1_A3" value="&lt;b&gt;③ Scheduler.update_from_output()&lt;/b&gt;&lt;br&gt;回写 token · 检查停止 · 释放 KV" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_A">
+  <mxGeometry x="940" y="45" width="320" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p1_A4" value="&lt;b&gt;④ OutputProcessor → 客户端&lt;/b&gt;&lt;br&gt;detokenize · 流式返回" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;dashed=1;" vertex="1" parent="p1_A">
+  <mxGeometry x="1420" y="45" width="320" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p1_eA12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_A1" target="p1_A2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA12_lbl" value="SchedulerOutput" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eA12">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_A2" target="p1_A3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA23_lbl" value="ModelRunnerOutput" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eA23">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA34" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_A3" target="p1_A4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA34_lbl" value="EngineCoreOutputs" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eA34">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;dashed=1;dashPattern=6 4;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_A3" target="p1_A1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1140" y="256" /><mxPoint x="230" y="256" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eA31_lbl" value="下一步（同一 busy loop）" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eA31">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_B1" value="请求队列（Scheduler 的状态，详见第 3 页）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="320" width="400" height="650" as="geometry" />
+</mxCell>
+        <mxCell id="p1_Q1" value="&lt;b&gt;running: list[Request]&lt;/b&gt;&lt;br&gt;RUNNING 请求，按准入顺序排列&lt;br&gt;每步优先扫描 —— decode 在这里&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:269&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B1">
+  <mxGeometry x="20" y="50" width="360" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p1_Q2" value="&lt;b&gt;waiting: RequestQueue&lt;/b&gt;&lt;br&gt;WAITING 请求（prefill / 被抢占）&lt;br&gt;FCFS=deque · Priority=heap(priority, arrival)&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request_queue.py:76,132&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B1">
+  <mxGeometry x="20" y="190" width="360" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p1_Q3" value="&lt;b&gt;kv_holding_waiting · async_kv_waiting&lt;/b&gt;&lt;br&gt;已持有 KV block / 可异步拉远端 KV 的等待者&lt;br&gt;优先排空，避免占着 block 排队&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:258-268&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B1">
+  <mxGeometry x="20" y="340" width="360" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p1_Q4" value="&lt;b&gt;入口 API&lt;/b&gt;&lt;br&gt;add_request() → 入 waiting 队列&lt;br&gt;finish_requests() → 客户端 abort&lt;br&gt;deferred_waiting：本步被跳过的请求&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3203,3242&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B1">
+  <mxGeometry x="20" y="490" width="360" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p1_B2" value="schedule()：本步调度决策（产出 {req_id: num_scheduled_tokens}，详见第 5 页）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="480" y="320" width="900" height="650" as="geometry" />
+</mxCell>
+        <mxCell id="p1_S0" value="&lt;b&gt;0. 初始化预算&lt;/b&gt;&lt;br&gt;token_budget = max_num_scheduled_tokens · input_budget = max_num_batched_tokens&lt;br&gt;long_prefill 阈值 · encoder 预算 · pause 状态（PAUSED_ALL → 预算清零）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:761-811&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B2">
+  <mxGeometry x="150" y="45" width="600" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p1_S1" value="&lt;b&gt;1. 扫描 RUNNING（decode 优先）&lt;/b&gt;&lt;br&gt;num_new_tokens = num_tokens_with_spec + placeholders − computed&lt;br&gt;截断：long_prefill 阈值 → token_budget → max_model_len&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:813-1060&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B2">
+  <mxGeometry x="150" y="150" width="600" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p1_D1" value="allocate_slots()&lt;br&gt;成功？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B2">
+  <mxGeometry x="320" y="285" width="260" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p1_P1" value="&lt;b&gt;抢占 victim&lt;/b&gt;&lt;br&gt;FCFS: running[-1]&lt;br&gt;Priority: 优先级最低&lt;br&gt;释放 block · computed=0&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:936-1001&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B2">
+  <mxGeometry x="640" y="280" width="240" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p1_S2" value="&lt;b&gt;2. 扫描 WAITING（prefill / chunked prefill）&lt;/b&gt;&lt;br&gt;仅当本步没有发生抢占；前缀缓存命中 → num_new_tokens = num_tokens − computed&lt;br&gt;按预算切 chunk；allocate_slots() 失败 → break（停止扫描）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1072-1703&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B2">
+  <mxGeometry x="150" y="430" width="600" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p1_S3" value="&lt;b&gt;3. 组装 SchedulerOutput 并收尾&lt;/b&gt;&lt;br&gt;new / cached 请求数据 · num_scheduled_tokens · spec / encoder 输入 · 抢占与完成 id&lt;br&gt;_update_after_schedule()：num_computed_tokens += 本步 token&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1719-1862,1925&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B2">
+  <mxGeometry x="150" y="550" width="600" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p1_eS01" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_S0" target="p1_S1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eS1D" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_S1" target="p1_D1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eDP" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_D1" target="p1_P1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eDP_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eDP">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_ePD" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_P1" target="p1_D1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1240" y="575" /><mxPoint x="995" y="575" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_ePD_lbl" value="重试" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_ePD">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eDS2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_D1" target="p1_S2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eDS2_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eDS2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eS23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_S2" target="p1_S3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_B3" value="KVCacheManager（显存块分配，详见第 7 页）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1420" y="320" width="440" height="650" as="geometry" />
+</mxCell>
+        <mxCell id="p1_K2" value="&lt;b&gt;allocate_slots(request, num_new_tokens, …)&lt;/b&gt;&lt;br&gt;为待算 token 申请 block（+ 投机 lookahead）&lt;br&gt;空闲块不够 → 返回 None&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:428&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B3">
+  <mxGeometry x="20" y="50" width="400" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p1_K1" value="&lt;b&gt;前缀缓存查询 get_computed_blocks()&lt;/b&gt;&lt;br&gt;按 block hash 找最长命中前缀&lt;br&gt;最后 1 个 token 必重算（为了出 logits）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:315&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B3">
+  <mxGeometry x="20" y="190" width="400" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p1_K3" value="&lt;b&gt;BlockPool&lt;/b&gt;&lt;br&gt;free_block_queue：按淘汰顺序排列&lt;br&gt;复用时淘汰 LRU 缓存块&lt;br&gt;watermark：准入时保留的空闲水位&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:107&lt;/font&gt;" style="shape=cylinder3;size=12;boundedLbl=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B3">
+  <mxGeometry x="20" y="330" width="400" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p1_K4" value="&lt;b&gt;释放与写回&lt;/b&gt;&lt;br&gt;free()：请求结束 / 被抢占 → 归还 block&lt;br&gt;cache_blocks()：完整块进前缀缓存&lt;br&gt;延迟释放：KV 传输未完成时先不归还&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3348 · kv_cache_manager.py:693,847&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_B3">
+  <mxGeometry x="20" y="490" width="400" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p1_eS1K2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_S1" target="p1_K2">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1395" y="507.5" /><mxPoint x="1395" y="420" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eS1K2_lbl" value="allocate_slots()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eS1K2">
+  <mxGeometry x="-0.4622" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eS2K1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_S2" target="p1_K1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1395" y="790" /><mxPoint x="1395" y="560" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eS2K1_lbl" value="get_computed_blocks()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eS2K1">
+  <mxGeometry x="-0.6273" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eK12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_K1" target="p1_K2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eQ1S1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_Q1" target="p1_S1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="525" y="420" /><mxPoint x="525" y="507.5" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eQ1S1_lbl" value="逐个扫描" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eQ1S1">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eQ2S2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_Q2" target="p1_S2">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="460" y="565" /><mxPoint x="460" y="790" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eQ2S2_lbl" value="按策略取队首" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eQ2S2">
+  <mxGeometry x="0.6092" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_C1" value="请求状态机（RequestStatus，详见第 4 页）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="1000" width="1100" height="360" as="geometry" />
+</mxCell>
+        <mxCell id="p1_ST1" value="WAITING" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_C1">
+  <mxGeometry x="60" y="90" width="170" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p1_ST2" value="RUNNING" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_C1">
+  <mxGeometry x="330" y="90" width="170" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p1_ST3" value="PREEMPTED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_C1">
+  <mxGeometry x="600" y="90" width="170" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p1_ST4" value="FINISHED_*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_C1">
+  <mxGeometry x="870" y="90" width="190" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p1_ST5" value="WAITING_FOR_REMOTE_KVS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p1_C1">
+  <mxGeometry x="60" y="260" width="250" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p1_C1note" value="FINISHED_STOPPED / LENGTH_CAPPED / ABORTED / IGNORED / ERROR / REPETITION&lt;br&gt;· 结束时 _free_request()：归还 KV block、通知 worker 清理&lt;br&gt;· PREEMPTED 不是终态：num_computed_tokens 归零，下一步重新 prefill（recompute 式抢占）" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="p1_C1">
+  <mxGeometry x="430" y="250" width="650" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p1_eST12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_ST1" target="p1_ST2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST12_lbl" value="准入" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eST12">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_ST2" target="p1_ST3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST23_lbl" value="抢占" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eST23">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_ST3" target="p1_ST1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="725" y="1052" /><mxPoint x="185" y="1052" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST31_lbl" value="回到 waiting（FCFS 队首）· computed=0" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eST31">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST24" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_ST2" target="p1_ST4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="497.5" y="1192" /><mxPoint x="1005" y="1192" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST24_lbl" value="EOS / stop / max_tokens / abort" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eST24">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.34;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_ST1" target="p1_ST5">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST15_lbl" value="需要远端 KV（异步加载）" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eST15">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST52" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p1_ST5" target="p1_ST2">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="412.5" y="1290" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p1_eST52_lbl" value="KV 到位" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p1_eST52">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p1_C2" value="Token 记账：核心公式" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1180" y="1000" width="680" height="360" as="geometry" />
+</mxCell>
+        <mxCell id="p1_C2txt" value="&lt;b&gt;① RUNNING：这一步要算多少 token&lt;/b&gt;&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;   num_new_tokens = num_tokens_with_spec + num_output_placeholders − num_computed_tokens&lt;/font&gt;&lt;br&gt;   截断：long_prefill 阈值 → token_budget → max_model_len − computed − 1&lt;br&gt;&lt;br&gt;&lt;b&gt;② WAITING：准入时&lt;/b&gt;&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;   num_new_tokens = num_tokens − 本地前缀命中 − 远端 KV 命中&lt;/font&gt;（再按预算切 chunk）&lt;br&gt;&lt;br&gt;&lt;b&gt;③ 调度后&lt;/b&gt;&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;   num_computed_tokens += num_scheduled_tokens&lt;/font&gt;&lt;br&gt;   投机解码被拒的草稿 token 再回滚；被抢占时归零&lt;br&gt;&lt;br&gt;&lt;b&gt;④ 不变式：num_computed_tokens 追赶 num_tokens_with_spec&lt;/b&gt;&lt;br&gt;   没追上 = 还在 prefill（chunked prefill）；decode 稳态 = 落后 1 + 草稿 token 数" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#222222;" vertex="1" parent="p1_C2">
+  <mxGeometry x="20" y="45" width="640" height="250" as="geometry" />
+</mxCell>
+        <mxCell id="p1_C2route" value="阅读路线：1 总览 → 2 任务种类 → 3 队列种类 → 4 任务生命周期 → 5 决策流程 → 6 抢占 → 7 KV cache 生命周期" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=top;fontColor=#777777;" vertex="1" parent="p1_C2">
+  <mxGeometry x="20" y="305" width="640" height="40" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p2" name="2 任务的种类">
+    <mxGraphModel dx="1900" dy="1330" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1330" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p2_title" value="任务的种类：调度器眼里有哪些“任务”？" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=24;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="14" width="1300" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p2_sub" value="本页要回答：调度器眼里有哪些“任务”？它们有什么不同？ · 源码：vllm/v1/core/sched/scheduler.py（v0.35.0）· 三种分法：所处阶段 / 模型与任务类型 / 请求特性 —— 它们只改预算、阈值和分支，不改主循环" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="58" width="1820" height="26" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A" value="A. 按所处阶段：决定每步算多少 token（同一个请求会先后经历这些阶段）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="110" width="1820" height="410" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A1" value="&lt;b&gt;① 首次 prefill（WAITING → RUNNING）&lt;/b&gt;&lt;br&gt;准入时 num_computed_tokens = 0：先查前缀缓存（本地 + 远端 KV）&lt;br&gt;本步 token = num_tokens − 前缀命中，再按预算切块&lt;br&gt;一次算不完 → 只算一块，剩下的留给下一步（chunked prefill）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1164-1181,1380&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="20" y="50" width="550" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A2" value="&lt;b&gt;② chunked prefill 在途分块（is_prefill_chunk = True）&lt;/b&gt;&lt;br&gt;本块算完，num_computed_tokens 仍 &lt; num_tokens（还没追上）&lt;br&gt;下一步仍在 RUNNING 扫描里继续算，不回 WAITING 队列&lt;br&gt;为什么：prompt 可能比 token 预算长；一次算完会占满预算、饿死别人&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:216 · scheduler.py:1943-1945&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="635" y="50" width="550" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A3" value="&lt;b&gt;③ decode（稳态）&lt;/b&gt;&lt;br&gt;差距 = 1（无投机时）：每步只算 1 个 token&lt;br&gt;RUNNING 扫描优先处理它们，token 预算不够才让位&lt;br&gt;和“在途分块”用同一条公式，只是差距大小不同&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:815,845-863&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="1250" y="50" width="550" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A4" value="&lt;b&gt;④ 投机解码（spec_token_ids）&lt;/b&gt;&lt;br&gt;草稿 token 也算进差距：每步 1 + 草稿数&lt;br&gt;input_budget 额外扣 draft_slots：给下一步的草稿留位置&lt;br&gt;新准入的请求补齐到 1 + K 行，保持 CUDA graph 形状&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:195,342-343 · scheduler.py:1031-1046,1385-1404&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="20" y="220" width="550" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A5" value="&lt;b&gt;⑤ 被抢占后重算（PREEMPTED）&lt;/b&gt;&lt;br&gt;KV 不够时让出 block：status = PREEMPTED，computed 归零&lt;br&gt;回到 waiting（FCFS 队首）；下次准入 = 重新 prefill，已算的 KV 全丢&lt;br&gt;V1 只有 recompute 式抢占：没有 swap，KV 只能重算&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:938-944,1877-1923&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="635" y="220" width="550" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_A6" value="&lt;b&gt;⑥ 异步调度占位（num_output_placeholders）&lt;/b&gt;&lt;br&gt;调度器跑在 GPU 前面：在途步的输出还没回来，先按占位记账&lt;br&gt;差距要把占位加回来；输出回来后在 update_from_output 里扣掉&lt;br&gt;在途步已够 max_tokens → 不再排它（_needs_no_more_steps）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;async_scheduler.py:18-51 · scheduler.py:3452-3462&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="1250" y="220" width="550" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_Af" value="同一个公式（RUNNING 扫描）：num_new_tokens = num_tokens_with_spec + num_output_placeholders − num_computed_tokens，再按 long_prefill 阈值 → token_budget → max_model_len 截断&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:845-863&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_A">
+  <mxGeometry x="20" y="350" width="1780" height="40" as="geometry" />
+</mxCell>
+        <mxCell id="p2_e12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2_A1" target="p2_A2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e12_lbl" value="没算完" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p2_e12">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2_A2" target="p2_A3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e23_lbl" value="追上了" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p2_e23">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e35" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.4273;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2_A3" target="p2_A5">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1400" y="300" /><mxPoint x="910" y="300" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e35_lbl" value="KV 不够：抢占" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p2_e35">
+  <mxGeometry x="0.0182" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e51" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2_A5" target="p2_A1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="640" y="385" /><mxPoint x="640" y="300" /><mxPoint x="335" y="300" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e51_lbl" value="回 waiting（FCFS 队首）" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p2_e51">
+  <mxGeometry x="0.1868" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e36" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2_A3" target="p2_A6">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_e36_lbl" value="在途步占位" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p2_e36">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p2_B" value="B. 按模型 / 任务类型：决定调度器变体与预算" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="540" width="1820" height="290" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B1" value="&lt;b&gt;生成（sampling，runner_type=generate）&lt;/b&gt;&lt;br&gt;num_sampled_tokens_per_step = 1&lt;br&gt;每步多出 1 个采样 token：算预算时要给 max_model_len 留 1 位&lt;br&gt;max_tokens 来自 sampling_params.max_tokens&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:172-179,858-863 · request.py:119-122&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="20" y="50" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B2" value="&lt;b&gt;pooling（向量 / 打分）&lt;/b&gt;&lt;br&gt;num_sampled_tokens_per_step = 0，max_tokens = 1&lt;br&gt;prefill 算完就有输出，直接结束，不逐 token 生成&lt;br&gt;只有显式开启 chunked prefill 才允许切块&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:172-179,1409-1418 · request.py:116-118&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="470" y="50" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B3" value="&lt;b&gt;多模态（encoder 输入）&lt;/b&gt;&lt;br&gt;多两样预算：encoder 计算预算 + encoder cache&lt;br&gt;图片 / 音频先编码成 embedding，再进 decoder 的 token 序列&lt;br&gt;预算或 cache 不够 → 本步 token 数被压到 0（跳过，不挡别人）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:774,876-889,1447-1460,2185&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="920" y="50" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B4" value="&lt;b&gt;encoder-only（EPD 的 E 端）&lt;/b&gt;&lt;br&gt;只跑 encoder、不采样：prompt 全部算完就 FINISHED&lt;br&gt;没有 KV cache 的模型：引擎会强制关闭 chunked prefill&lt;br&gt;调度时不被“预算不够就 break”挡住（is_mm_encoder_only 例外）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1411-1415,2591-2601 · engine/core.py:194-199&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="1370" y="50" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B5" value="&lt;b&gt;encoder-decoder&lt;/b&gt;&lt;br&gt;encoder 输入固定在位置 0；decoder 另算 cross-attention block&lt;br&gt;encoder 输出不计入 num_computed_tokens（只算 decoder）&lt;br&gt;不支持 KV connector（PD 分离）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:194-196,1494-1504,2208-2210,2232-2246&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="20" y="170" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B6" value="&lt;b&gt;diffusion（扩散模型）&lt;/b&gt;&lt;br&gt;DiffusionScheduler：每步产出一整块 canvas（草稿 token）&lt;br&gt;没有 AR 的“奖励 token”：num_sampled_tokens_per_step = 0&lt;br&gt;草稿宽度按请求的 diffusion_canvas_length 裁剪&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;diffusion_scheduler.py:52,98-101 · scheduler.py:172-179&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="470" y="170" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B7" value="&lt;b&gt;prefix LM&lt;/b&gt;&lt;br&gt;PrefixLMScheduler：前缀里每个 token 的 KV 依赖整个前缀&lt;br&gt;所以按前缀内容加 salt，且命中不超过前缀长度&lt;br&gt;其余 prompt 一次算完（模型关掉 chunked prefill）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;prefix_lm_scheduler.py:59,88-104,106-122&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="920" y="170" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_B8" value="&lt;b&gt;异步调度（AsyncScheduler）&lt;/b&gt;&lt;br&gt;调度不等 GPU：下一步先按占位排好，与上一步 forward 重叠&lt;br&gt;变体可叠加：Diffusion / PrefixLM 都有异步版&lt;br&gt;同一套 schedule()，只是多维护占位与 in-flight 计数&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;config/scheduler.py:304-312 · async_scheduler.py:10-18&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_B">
+  <mxGeometry x="1370" y="170" width="430" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p2_C" value="C. 按请求特性：决定额外约束与分支（都不改变主循环）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="850" width="1820" height="180" as="geometry" />
+</mxCell>
+        <mxCell id="p2_C1" value="&lt;b&gt;LoRA&lt;/b&gt;&lt;br&gt;同一批里最多 max_loras 个不同 LoRA&lt;br&gt;超限 → 本步跳过这个请求（不 break）&lt;br&gt;running 里已有的 LoRA 也算在内&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1063-1070,1146-1156&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_C">
+  <mxGeometry x="20" y="50" width="340" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_C2" value="&lt;b&gt;结构化输出（grammar）&lt;/b&gt;&lt;br&gt;初始状态 = WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR&lt;br&gt;grammar 编译好才放行；编译失败 → 报错结束&lt;br&gt;采样时用 bitmask 屏蔽非法 token&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:123-124 · scheduler.py:3875-3887,2373-2395&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_C">
+  <mxGeometry x="380" y="50" width="340" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_C3" value="&lt;b&gt;流式输入会话（resumable）&lt;/b&gt;&lt;br&gt;同一 request_id 分多段送入（streaming_queue）&lt;br&gt;一段算完 → WAITING_FOR_STREAMING_REQ，等下一段&lt;br&gt;等输入的会话仍占着 running 槽位&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:253-255 · scheduler.py:3020-3021,1103-1105&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_C">
+  <mxGeometry x="740" y="50" width="340" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_C4" value="&lt;b&gt;PD 分离（kv_transfer_params）&lt;/b&gt;&lt;br&gt;do_remote_prefill：prompt 的 KV 在远端&lt;br&gt;同步加载：本步直接算；异步加载：先占 block 等 KV&lt;br&gt;异步加载的请求单独排队，不挡本地请求&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:109,126-129 · scheduler.py:1192-1196,1600-1627&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_C">
+  <mxGeometry x="1100" y="50" width="340" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_C5" value="&lt;b&gt;优先级（priority）&lt;/b&gt;&lt;br&gt;priority 小的先；同优先级按 arrival_time&lt;br&gt;只在 policy=priority 时生效（队列是堆）&lt;br&gt;抢占时也挑优先级最低的 victim&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:90,102,414-424 · scheduler.py:938-944&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p2_C">
+  <mxGeometry x="1460" y="50" width="340" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p2_D" value="&lt;b&gt;D. Request 的关键字段（调度器每步真正读写的状态）&lt;/b&gt;&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;num_prompt_tokens&lt;/font&gt; — prompt 的 token 数&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;num_tokens&lt;/font&gt; — prompt + 已生成的输出 token（不含草稿）&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;num_tokens_with_spec&lt;/font&gt; — 再加上 spec_token_ids（草稿）：调度要追上的目标&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;num_computed_tokens&lt;/font&gt; — 已算完（KV 已就绪）的 token 数：调度就是让它追上目标&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;num_output_placeholders&lt;/font&gt; — 异步调度下，在途步还没返回的输出 token 数&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;max_tokens&lt;/font&gt; — 最多生成多少 token（pooling 固定为 1）&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;is_prefill_chunk&lt;/font&gt; — 本步之后是否还在 prefill（还没追上目标）&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;num_preemptions&lt;/font&gt; — 被抢占过几次；&gt; 0 说明它被重算过&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;status&lt;/font&gt; — WAITING / RUNNING / PREEMPTED / WAITING_FOR_* / FINISHED_*&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;block_hashes&lt;/font&gt; — 每个完整 block 的哈希，前缀缓存靠它找命中&lt;br&gt;&lt;font face=&quot;Consolas&quot;&gt;spec_token_ids&lt;/font&gt; — 上一步给出的草稿 token，本步要一起验证&lt;br&gt;以上 11 个字段决定“本步算多少 token”；lora_request / mm_features / kv_transfer_params / priority 等决定额外分支&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:104-256,337-347 · scheduler.py:845-863,1943-1945&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+  <mxGeometry x="40" y="1050" width="900" height="240" as="geometry" />
+</mxCell>
+        <mxCell id="p2_E" value="&lt;b&gt;E. 关键点 / 常见误解&lt;/b&gt;&lt;br&gt;· 调度器眼里没有“prefill 请求”和“decode 请求”，只有一个差距：&lt;br&gt;num_tokens_with_spec + num_output_placeholders − num_computed_tokens（scheduler.py:737-746）&lt;br&gt;· 误解：“is_prefill_chunk 是请求的固有属性”&lt;br&gt;→ 它每步在 _update_after_schedule() 里重算，只是个记账标记&lt;br&gt;· 任务种类只改预算、阈值和分支，不改主循环：RUNNING 扫描 → WAITING 扫描 → 组装 SchedulerOutput&lt;br&gt;· 被抢占 ≠ 降级为 decode：KV 全部释放、computed 归零，下次从头 prefill&lt;br&gt;· 投机 / 异步没有新公式：只是让“差距”变大（1 + 草稿 + 占位）&lt;br&gt;· 标签可以叠加：一个请求可以既在 chunked prefill 又带 LoRA / grammar / 多模态输入，调度器只是多过几道判断&lt;br&gt;· 拿不准就回到源码：每张卡片下方的灰字是行号" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+  <mxGeometry x="960" y="1050" width="900" height="240" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p3" name="3 队列的种类">
+    <mxGraphModel dx="1900" dy="1220" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1220" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p3_title" value="队列的种类：请求放在哪里？谁先谁后？" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=24;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="14" width="1300" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p3_sub" value="本页要回答：请求放在哪些队列里？谁先谁后？ · 源码：vllm/v1/core/sched/scheduler.py、request_queue.py（v0.35.0）· 五个存放位置 + 入队 / 取数 / 跳过回队规则 + FCFS 与 PRIORITY 对比" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="58" width="1820" height="26" as="geometry" />
+</mxCell>
+        <mxCell id="p3_A" value="A. 五个存放位置（+ 辅助状态）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="110" width="520" height="860" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Q1" value="&lt;b&gt;running: list[Request]&lt;/b&gt;&lt;br&gt;RUNNING 请求，按准入顺序 append（末尾是最新准入的）&lt;br&gt;每步先扫描它；抢占只发生在这里（victim = running[-1] 或优先级最低）&lt;br&gt;扫描用下标推进，所以中途删掉 victim 不会漏掉后面的人&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:269,814-815,938-944,991&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_A">
+  <mxGeometry x="20" y="50" width="480" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Q2" value="&lt;b&gt;waiting: RequestQueue&lt;/b&gt;&lt;br&gt;普通等待者：新请求、被抢占的请求&lt;br&gt;FCFS = deque；PRIORITY = 堆（详见右侧 E）&lt;br&gt;队首分配失败 → break：后面的人不再看（保顺序）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:258,1540-1547,1922 · request_queue.py:76,132&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_A">
+  <mxGeometry x="20" y="180" width="480" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Q3" value="&lt;b&gt;kv_holding_waiting: RequestQueue&lt;/b&gt;&lt;br&gt;已持有 KV block 的等待者：等远端 KV、流式会话、已算过一部分&lt;br&gt;为什么优先：占着 block 的请求若排在后面，分配失败会 break，卡住所有人&lt;br&gt;PAUSED_NEW 时只有它能被准入（异步 KV 加载靠这条排空）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:259-262,1109-1114,2899-2909,2917-2921&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_A">
+  <mxGeometry x="20" y="310" width="480" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Q4" value="&lt;b&gt;async_kv_waiting: RequestQueue&lt;/b&gt;&lt;br&gt;connector 可能异步拉远端 KV 的请求（默认 = do_remote_prefill）&lt;br&gt;配了 max_num_inflight_kv_loads 或 per-step 上限才单独排队&lt;br&gt;好处：限流加载时不会挡住本地请求（队首等加载 → 换本地队列）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:263-265,2922-2930,1343-1355&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_A">
+  <mxGeometry x="20" y="440" width="480" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Q5" value="&lt;b&gt;deferred_waiting: set[Request]&lt;/b&gt;&lt;br&gt;标记集合，不是独立队列：阻塞态（等 grammar / 远端 KV / 流式输入）&lt;br&gt;或本步被跳过的请求；一个请求可以同时在它和某个等待队列里&lt;br&gt;统计：num_waiting_reqs = 三个队列总数 − len(deferred_waiting)&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:266-268,1085,2918-2919,3596-3605&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_A">
+  <mxGeometry x="20" y="570" width="480" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Q6" value="&lt;b&gt;辅助状态（不是队列）&lt;/b&gt;&lt;br&gt;requests: dict — req_id → Request，调度器里唯一的真身&lt;br&gt;finished_req_ids — 通知 worker 清理已结束请求的缓存状态&lt;br&gt;reset_preempted_req_ids — 通知 worker 重置被抢占的请求&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:244,271-278,1958-1962&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_A">
+  <mxGeometry x="20" y="700" width="480" height="120" as="geometry" />
+</mxCell>
+        <mxCell id="p3_M" value="B / C / D. 怎么进队列、怎么取队首、被跳过了怎么办" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="580" y="110" width="780" height="860" as="geometry" />
+</mxCell>
+        <mxCell id="p3_B0" value="&lt;b&gt;B. 入队 _enqueue_waiting_request()&lt;/b&gt;&lt;br&gt;入口：add_request()（新请求 / 流式更新）· update_from_output() 里继续运行的请求" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="50" width="680" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p3_D1" value="状态是&lt;br&gt;阻塞态？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="130" width="150" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_D2" value="持有&lt;br&gt;KV block？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="250" y="130" width="150" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_D3" value="可异步加载&lt;br&gt;且配了上限？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="440" y="130" width="150" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R4" value="waiting&lt;br&gt;（默认）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="630" y="130" width="110" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R1" value="deferred_waiting&lt;br&gt;（标记，继续判定）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="240" width="150" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R2" value="kv_holding_waiting&lt;br&gt;（持有 block）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="250" y="240" width="150" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R3" value="async_kv_waiting&lt;br&gt;（可异步拉远端 KV）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="440" y="240" width="150" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Bnote" value="被抢占的请求不走这条链：直接 waiting.prepend_request() 放回队首 · scheduler.py:1922" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="310" width="680" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p3_C0" value="&lt;b&gt;C. 取数：WAITING 扫描的每一轮&lt;/b&gt;&lt;br&gt;先选一个队列，peek 队首（不出队）；队列空或预算用完 → break" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="340" width="680" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p3_C1" value="loads_only？&lt;br&gt;槽位已满 或 token 预算 = 0" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="420" width="300" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p3_C2" value="① kv_holding_waiting（持有 block 的先排空）&lt;br&gt;② 为空 → _next_waiting_queue()：&lt;br&gt;比较 async_kv 与 waiting 的队首" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="400" y="420" width="340" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p3_C3" value="只取 async_kv_waiting&lt;br&gt;（需配 max_num_inflight_kv_loads，&lt;br&gt;否则 break）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="540" width="300" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_C4" value="队首现在能排吗？&lt;br&gt;阻塞 / LoRA 超限 / encoder 预算压到 0" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="400" y="540" width="340" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_S1" value="skip_request()：出队 + 记入&lt;br&gt;deferred_waiting，本步先看后面的请求&lt;br&gt;（continue，不 break）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="650" width="300" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_C5" value="allocate_slots() 成功 →&lt;br&gt;pop_request() + deferred_waiting.discard()&lt;br&gt;+ running.append()，然后下一轮" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="400" y="650" width="340" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_E2" value="&lt;b&gt;D. 回队：扫描结束后&lt;/b&gt;&lt;br&gt;break（队列空 / 预算用完 / 分配失败）→ prepend_requests()&lt;br&gt;本步被跳过的请求放回各自队列的队首；刚开始异步加载的请求追加到 kv_holding_waiting&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1125-1128,1540-1547,1689-1697&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_M">
+  <mxGeometry x="60" y="760" width="680" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p3_eB0D1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.1103;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_B0" target="p3_D1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD1R1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_D1" target="p3_R1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD1R1_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eD1R1">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD1D2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_D1" target="p3_D2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD1D2_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eD1D2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD2R2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_D2" target="p3_R2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD2R2_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eD2R2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD2D3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_D2" target="p3_D3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD2D3_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eD2D3">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD3R3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_D3" target="p3_R3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD3R3_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eD3R3">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD3R4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_D3" target="p3_R4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eD3R4_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eD3R4">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC0C1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.2206;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C0" target="p3_C1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC1C2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C1" target="p3_C2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC1C2_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eC1C2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC1C3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C1" target="p3_C3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC1C3_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eC1C3">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC2C4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C2" target="p3_C4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC3C4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0.25;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C3" target="p3_C4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC4C5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C4" target="p3_C5">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC4C5_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eC4C5">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC4S1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C4" target="p3_S1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="960" y="690" /><mxPoint x="960" y="800" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC4S1_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eC4S1">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC5E2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_C5" target="p3_E2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eC5E2_lbl" value="失败：break" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eC5E2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eS1C0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3_S1" target="p3_C0">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="610" y="800" /><mxPoint x="610" y="480" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p3_eS1C0_lbl" value="下一轮" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p3_eS1C0">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p3_E" value="E. 策略对比：FCFS vs PRIORITY" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1380" y="110" width="480" height="555" as="geometry" />
+</mxCell>
+        <mxCell id="p3_TH0" value="对比项" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="50" width="90" height="40" as="geometry" />
+</mxCell>
+        <mxCell id="p3_TH1" value="FCFS（默认）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="120" y="50" width="165" height="40" as="geometry" />
+</mxCell>
+        <mxCell id="p3_TH2" value="PRIORITY" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="295" y="50" width="165" height="40" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R00" value="队列类型" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="100" width="90" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R01" value="deque&lt;br&gt;（真正的前后顺序）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="120" y="100" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R02" value="heap（最小堆）&lt;br&gt;按 __lt__ 比较" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="295" y="100" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R10" value="排序键" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="180" width="90" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R11" value="arrival_time" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="120" y="180" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R12" value="(priority,&lt;br&gt;arrival_time)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="295" y="180" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R20" value="抢占 victim" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="260" width="90" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R21" value="running[-1]&lt;br&gt;最后准入的那个" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="120" y="260" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R22" value="max(priority,&lt;br&gt;arrival_time)&lt;br&gt;优先级最低的" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="295" y="260" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R30" value="prepend" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="340" width="90" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R31" value="插回队首" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="120" y="340" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R32" value="等价于按优先级入堆" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="295" y="340" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R40" value="cache-aware" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="420" width="90" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R41" value="支持（窗口 N）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="120" y="420" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_R42" value="不支持&lt;br&gt;（窗口恒为 0）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_E">
+  <mxGeometry x="295" y="420" width="165" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p3_Eref" value="request_queue.py:76,132,160-173 · scheduler.py:437-442,938-944" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=10;align=left;verticalAlign=top;fontColor=#8c8c8c;" vertex="1" parent="p3_E">
+  <mxGeometry x="20" y="500" width="440" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p3_F" value="F. cache-aware 重排" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1380" y="685" width="480" height="285" as="geometry" />
+</mxCell>
+        <mxCell id="p3_F1" value="&lt;b&gt;_reorder_waiting_by_cached_prefix()&lt;/b&gt;&lt;br&gt;只在 FCFS + 前缀缓存开启时生效；窗口 N 默认 0 = 关闭&lt;br&gt;KV 使用率 ≥ 阈值（默认 0.5）才重排，否则整段跳过&lt;br&gt;只动 waiting 队首 N 个里“纯等待、还没算过”的请求&lt;br&gt;按已缓存前缀深度从深到浅排，同深度保持原顺序&lt;br&gt;被阻塞或已部分计算的请求原地不动，窗口外也不动&lt;br&gt;为什么：KV 紧张时先让能命中缓存的请求上，避免冷请求挤掉热块&lt;br&gt;代价：每步对窗口内每个请求查一次前缀缓存&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:437-445,1074-1075,2934-2972&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p3_F">
+  <mxGeometry x="20" y="50" width="440" height="215" as="geometry" />
+</mxCell>
+        <mxCell id="p3_G" value="&lt;b&gt;G. 关键点 / 常见误解&lt;/b&gt;&lt;br&gt;· 抢占只发生在 RUNNING 队列：WAITING 阶段 allocate_slots() 失败只 break（停止扫描，不抢占任何人）—— scheduler.py:1540-1547&lt;br&gt;· 被抢占的请求直接 waiting.prepend_request() 回到队首，computed 归零，下一步重新 prefill —— scheduler.py:1899-1922&lt;br&gt;· “跳过”不等于“丢到队尾”：本步被跳过的请求在扫描结束后 prepend_requests() 放回原队列的队首 —— scheduler.py:1083-1094,1689-1697&lt;br&gt;· deferred_waiting 是标记集合，不是第六个队列：统计时 num_waiting_reqs = 三个等待队列总数 − len(deferred_waiting) —— scheduler.py:3596-3605&lt;br&gt;· 队首被阻塞不会卡死所有人：skip_request() 之后继续看后面的请求；只有分配失败才 break（保 FCFS / 优先级顺序）&lt;br&gt;· 常见误解：“async_kv_waiting 一定存在” → 只有配了 max_num_inflight_kv_loads 或 max_async_kv_loads_per_step 才单独建这个队列 —— scheduler.py:2922-2930&lt;br&gt;· 三个等待队列都由 create_request_queue(policy) 创建：换策略 = 三个队列一起换 —— scheduler.py:258-265 · request_queue.py:250-264&lt;br&gt;· 队列里存的是 Request 对象本身；PRIORITY 的排序键在 Request.__lt__：priority → arrival_time → request_id —— request.py:414-424&lt;br&gt;· 队列类型决定“谁先谁后”，不决定“本步算多少 token”：后者只看 num_computed_tokens 与 num_tokens_with_spec 的差距（见第 2 页）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+  <mxGeometry x="40" y="990" width="1820" height="190" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p4" name="4 任务生命周期">
+    <mxGraphModel dx="1900" dy="1340" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1340" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p4_title" value="请求的任务生命周期：12 个状态 + 一条时间线" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=24;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="14" width="1300" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p4_sub" value="本页要回答：一个请求从进来到结束经历哪些状态？每一步发生什么？ · 源码：vllm/v1/request.py（RequestStatus）· vllm/v1/core/sched/scheduler.py（v0.35.0）" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="58" width="1820" height="26" as="geometry" />
+</mxCell>
+        <mxCell id="p4_A" value="A · 状态机：RequestStatus 的 12 个状态，谁在什么时候改它" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="100" width="1820" height="690" as="geometry" />
+</mxCell>
+        <mxCell id="p4_Aleg" value="连线标签：＋KV = 申请 block · −KV = 释放 block · 箭头 = 状态转移方向" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=11;align=right;verticalAlign=middle;fontColor=#555555;" vertex="1" parent="p4_A">
+  <mxGeometry x="1270" y="4" width="520" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p4_EN" value="新 Request()" style="ellipse;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="30" y="50" width="180" height="50" as="geometry" />
+</mxCell>
+        <mxCell id="p4_G" value="&lt;b&gt;WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR&lt;/b&gt;&lt;br&gt;结构化输出：等 grammar 编译完成&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:124 · scheduler.py:3875-3887&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="30" y="150" width="350" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_W" value="&lt;b&gt;WAITING&lt;/b&gt;&lt;br&gt;在某个等待队列里排队，尚未准入&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:104 · scheduler.py:2917-2932&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="520" y="150" width="290" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_RK" value="&lt;b&gt;WAITING_FOR_REMOTE_KVS&lt;/b&gt;&lt;br&gt;远端 KV 异步加载中（PD 分离）&lt;br&gt;block 已占好，本步不跑 forward&lt;br&gt;到位 → WAITING（抢占过则 PREEMPTED）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1600-1627 · 3860-3873&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="990" y="150" width="310" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_SM" value="&lt;b&gt;WAITING_FOR_STREAMING_REQ&lt;/b&gt;&lt;br&gt;可续写会话：本轮已 stop，等下一段输入&lt;br&gt;block 仍占着（kv_holding_waiting）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:2996-3022 · 3206-3217&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="1460" y="150" width="330" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_PR" value="&lt;b&gt;PREEMPTED&lt;/b&gt;&lt;br&gt;触发：allocate_slots() 失败（block 不够）&lt;br&gt;回 waiting 队列；computed=0；block 归还&lt;br&gt;排队期间 status 仍是 PREEMPTED&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1877-1923&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="30" y="350" width="320" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_RN" value="&lt;b&gt;RUNNING&lt;/b&gt;&lt;br&gt;已准入：在 running[] 里&lt;br&gt;每步被扫描：差值 = 本步要算的 token&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:813-1025 · 1629-1657&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="520" y="350" width="290" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_FN" value="&lt;b&gt;FINISHED_*（6 种）&lt;/b&gt;&lt;br&gt;终态：is_finished() 为 True&lt;br&gt;6 种明细见下方&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:436-450&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p4_A">
+  <mxGeometry x="990" y="350" width="290" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_FR" value="&lt;b&gt;外部终止：finish_requests()&lt;/b&gt;&lt;br&gt;对任何未完成状态都生效&lt;br&gt;（RUNNING / 各等待队列里的请求）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3242-3310 · core.py:607-612&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;dashed=1;" vertex="1" parent="p4_A">
+  <mxGeometry x="1460" y="350" width="330" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p4_e_inW" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3182;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_EN" target="p4_W">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="490" y="175" /><mxPoint x="490" y="285" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_inW_lbl" value="默认状态 → add_request() 入队" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_inW">
+  <mxGeometry x="-0.4524" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_inG" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.2571;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_EN" target="p4_G">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_inG_lbl" value="带结构化输出" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_inG">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_GW" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.6818;exitDx=0;exitDy=0;entryX=0;entryY=0.6818;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_G" target="p4_W">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_GW_lbl" value="grammar 编译完成" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_GW">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_WR" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.3182;exitDx=0;exitDy=0;entryX=0;entryY=0.3182;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_W" target="p4_RK">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_WR_lbl" value="需远端 KV ＋KV" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_WR">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RW" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.6818;exitDx=0;exitDy=0;entryX=1;entryY=0.6818;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_RK" target="p4_W">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RW_lbl" value="KV 到位" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_RW">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_WRn" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_W" target="p4_RN">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_WRn_lbl" value="schedule() 准入 ＋KV" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_WRn">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RnP" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.3182;exitDx=0;exitDy=0;entryX=1;entryY=0.3182;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_RN" target="p4_PR">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RnP_lbl" value="申请失败 → 抢占 −KV" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_RnP">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_PRn" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.6818;exitDx=0;exitDy=0;entryX=0;entryY=0.6818;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_PR" target="p4_RN">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_PRn_lbl" value="再次准入 ＋KV" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_PRn">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RnF" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_RN" target="p4_FN">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RnF_lbl" value="check_stop −KV" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_RnF">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_FRnF" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_FR" target="p4_FN">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_FRnF_lbl" value="abort / 错误 −KV" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_FRnF">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RnS" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.7931;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_RN" target="p4_SM">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="790" y="405" /><mxPoint x="1665" y="405" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_RnS_lbl" value="stop 且可续写（resumable）" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_RnS">
+  <mxGeometry x="0.0259" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_SW" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.8621;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_SM" target="p4_W">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1665" y="220" /><mxPoint x="810" y="220" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_SW_lbl" value="add_request() 续写" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p4_e_SW">
+  <mxGeometry x="-0.0055" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_KV" value="&lt;b&gt;KV block：只有这 4 条转移会动它（其余转移只改 status / 排队位置）&lt;/b&gt;&lt;br&gt;＋申请　WAITING / PREEMPTED → RUNNING：allocate_slots() 给本步要算的 token 拿块（scheduler.py:920, 1521）&lt;br&gt;＋申请　WAITING → WAITING_FOR_REMOTE_KVS：先按远端命中数占块，再异步拉 KV（scheduler.py:1600-1627）&lt;br&gt;−释放　RUNNING → PREEMPTED：_free_request_blocks() 归还块（scheduler.py:1895）&lt;br&gt;−释放　→ FINISHED_*（含 abort）：_free_request() → _free_blocks()，并从 self.requests 删除（scheduler.py:3312-3351）&lt;br&gt;·不动　grammar 就绪 / 远端 KV 到位 / streaming 续写：只改 status 与排队位置，不申请也不归还块（scheduler.py:2899-2932）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p4_A">
+  <mxGeometry x="30" y="520" width="800" height="150" as="geometry" />
+</mxCell>
+        <mxCell id="p4_FD" value="&lt;b&gt;FINISHED_* 的 6 种明细：谁在哪儿把它判成终态&lt;/b&gt;&lt;br&gt;· STOPPED：采到 EOS / stop_token_ids；pooling、encoder-only 一有输出就停（utils.py:105-112 · scheduler.py:2589, 2600）&lt;br&gt;· LENGTH_CAPPED：num_tokens ≥ max_model_len 或 num_output_tokens ≥ max_tokens（utils.py:114-119）&lt;br&gt;· REPETITION：repetition_detection 命中重复模式（utils.py:129-138）&lt;br&gt;· ERROR：grammar 拒绝 token；grammar 编译失败 / encoder 不匹配 / KV 加载失败且不重算（scheduler.py:2612, 2746-2749）&lt;br&gt;· ABORTED：客户端 abort；streaming 会话输入结束（core.py:607-612 · scheduler.py:3217）&lt;br&gt;· IGNORED：注释说用于“prompt 比模型长度上限还长”的请求；本工作树没有写入点（request.py:441, 458-465）&lt;br&gt;共同收尾：update_from_output → _handle_stopped_request() → _free_request()（scheduler.py:2650-2656, 2996-3022）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p4_A">
+  <mxGeometry x="860" y="520" width="930" height="150" as="geometry" />
+</mxCell>
+        <mxCell id="p4_B" value="B · 一条时间线（示意）：prompt 4 个 token · max_tokens = 3 · block_size = 4（本树默认 64）· 无投机解码 · 无前缀缓存命中" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="810" width="1820" height="330" as="geometry" />
+</mxCell>
+        <mxCell id="p4_S0" value="&lt;b&gt;step 0 · 到达&lt;/b&gt;&lt;br&gt;&lt;table style=&quot;border-collapse:collapse;font-size:12px&quot;&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;状态&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;WAITING&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;num_tokens&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;4&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　with_spec&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;4&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　computed&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;本步 scheduled&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;—&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;KV block&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;br&gt;add_request() 入队，还没被调度&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;request.py:104 · scheduler.py:3203-3224&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=10;spacingTop=6;" vertex="1" parent="p4_B">
+  <mxGeometry x="30" y="50" width="290" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p4_S1" value="&lt;b&gt;step 1 · prefill（准入）&lt;/b&gt;&lt;br&gt;&lt;table style=&quot;border-collapse:collapse;font-size:12px&quot;&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;状态&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;WAITING → RUNNING&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;num_tokens&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;4 → 5&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　with_spec&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;4 → 5&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　computed&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0 → 4&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;本步 scheduled&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;4&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;KV block&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0 → 1&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;br&gt;一次算完 prompt：4−0=4；采样 1 个&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1380, 1521, 1629-1657&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=10;spacingTop=6;" vertex="1" parent="p4_B">
+  <mxGeometry x="365" y="50" width="290" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p4_S2" value="&lt;b&gt;step 2 · decode&lt;/b&gt;&lt;br&gt;&lt;table style=&quot;border-collapse:collapse;font-size:12px&quot;&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;状态&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;RUNNING&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;num_tokens&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;5 → 6&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　with_spec&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;5 → 6&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　computed&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;4 → 5&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;本步 scheduled&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;1&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;KV block&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;1 → 2&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;br&gt;差值 5−4=1；第 5 个 token 跨块&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:845-849, 920 · request.py:292-303&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=10;spacingTop=6;" vertex="1" parent="p4_B">
+  <mxGeometry x="700" y="50" width="290" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p4_S3" value="&lt;b&gt;step 3 · 被抢占&lt;/b&gt;&lt;br&gt;&lt;table style=&quot;border-collapse:collapse;font-size:12px&quot;&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;状态&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;RUNNING → PREEMPTED&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;num_tokens&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;6（不变）&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　with_spec&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;6&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　computed&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;5 → 0&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;本步 scheduled&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;KV block&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;2 → 0&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;br&gt;分配失败：清零、归还块、回 waiting&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:920-1001, 1877-1923&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=10;spacingTop=6;" vertex="1" parent="p4_B">
+  <mxGeometry x="1035" y="50" width="290" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p4_S4" value="&lt;b&gt;step 4 · 重新 prefill → 结束&lt;/b&gt;&lt;br&gt;&lt;table style=&quot;border-collapse:collapse;font-size:12px&quot;&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;状态&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;PREEMPTED → RUNNING → FINISHED_LENGTH_CAPPED&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;num_tokens&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;6 → 7&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　with_spec&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;6 → 7&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;　computed&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0 → 6&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;本步 scheduled&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;6&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;padding:1px 10px 1px 0&quot;&gt;KV block&lt;/td&gt;&lt;td style=&quot;padding:1px 0&quot;&gt;&lt;font face=&quot;Consolas&quot;&gt;0 → 2 → 0&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;br&gt;重算 6−0=6；第 3 个输出 → max_tokens 达标&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1380, 2564-2656 · utils.py:114-119&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=10;spacingTop=6;" vertex="1" parent="p4_B">
+  <mxGeometry x="1370" y="50" width="420" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p4_e_S0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_S0" target="p4_S1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_S1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_S1" target="p4_S2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_S2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_S2" target="p4_S3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_e_S3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4_S3" target="p4_S4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p4_Bnote" value="&lt;b&gt;读法（数值为示意；with_spec = num_tokens_with_spec）&lt;/b&gt;&lt;br&gt;每步先看『调度前』的 num_tokens − computed = 本步 scheduled（4−0=4 · 5−4=1 · 6−0=6）；调度后 computed += scheduled（scheduler.py:1936-1939）。&lt;br&gt;step 3 没有 scheduled：computed 被抢占清零。结束时 num_tokens = 7 而 computed 停在 6 —— 最后一个采样出的 token 没有下一步可算（scheduler.py:3039-3042）。" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p4_B">
+  <mxGeometry x="30" y="240" width="1760" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p4_C" value="&lt;b&gt;C · 关键点 / 常见误解&lt;/b&gt;&lt;br&gt;· PREEMPTED 不是终态：它只表示“在等待队列里、但曾经被抢占过”。再次准入时 schedule() 明确只允许 WAITING / PREEMPTED 两种状态进来（scheduler.py:1641-1645），然后重新 prefill。&lt;br&gt;· 只有 FINISHED_* 才走 _free_request()：归还 block、从 self.requests 删除（scheduler.py:3312-3351）。抢占只归还 block，请求对象和已生成的 token 都保留。&lt;br&gt;· 状态是请求自己的记账（request.status），队列只是存放位置：同样是 WAITING / PREEMPTED，可能躺在 waiting、kv_holding_waiting、async_kv_waiting 三个队列之一（scheduler.py:2917-2932）。&lt;br&gt;· 抢占 = recompute：归还 block、num_computed_tokens = 0（scheduler.py:1895-1900），所以下一步要把 prompt + 已生成 token 全部重算一遍；已输出的 token 不会丢。&lt;br&gt;· “结束”由枚举顺序决定：is_finished() 就是 status &gt; PREEMPTED（request.py:436-450），PREEMPTED 之后的 6 个值全是终态。&lt;br&gt;· 常见误解：“WAITING = 什么都没算过”——不对：远端 KV 到位后 status 回到 WAITING，但 num_computed_tokens &gt; 0、block 也还占着（scheduler.py:1319-1325, 3860-3873）。" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+  <mxGeometry x="40" y="1160" width="1820" height="140" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p5" name="5 schedule() 决策流程">
+    <mxGraphModel dx="1900" dy="1290" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1290" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p5_title" value="schedule() 决策流程（算法细节）" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=24;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="12" width="1200" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p5_sub" value="本页要回答：schedule() 内部按什么顺序做决定？ · 源码：scheduler.py:735（v0.35.0）· 每次调用 = 一个调度步 = 一次模型 forward · 产出 {req_id: num_scheduled_tokens}" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="58" width="1820" height="26" as="geometry" />
+</mxCell>
+        <mxCell id="p5_ST" value="step 开始" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="1">
+  <mxGeometry x="40" y="95" width="200" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N1" value="&lt;b&gt;0. 初始化预算&lt;/b&gt;&lt;br&gt;token_budget = max_num_scheduled_tokens · input_budget = max_num_batched_tokens&lt;br&gt;long_prefill 阈值 · encoder 预算 · pause 状态（PAUSED_ALL → 预算清零）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="1">
+  <mxGeometry x="300" y="90" width="560" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p5_eSTN1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_ST" target="p5_N1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_L" value="阶段 1 · RUNNING 扫描" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="200" width="880" height="700" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N2" value="&lt;b&gt;遍历 running[]（decode 优先）&lt;/b&gt;&lt;br&gt;token_budget &gt; 0 时逐个取 running[i]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_L">
+  <mxGeometry x="60" y="50" width="460" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N3" value="&lt;b&gt;算 num_new_tokens&lt;/b&gt;&lt;br&gt;= tokens_with_spec + placeholders − computed&lt;br&gt;截断：long_prefill → budget → max_model_len&lt;br&gt;= 0 → continue（跳过自己，不挡别人）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_L">
+  <mxGeometry x="60" y="145" width="460" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p5_D2" value="allocate_slots()&lt;br&gt;成功？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_L">
+  <mxGeometry x="130" y="290" width="320" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N4" value="&lt;b&gt;抢占 victim（详见第 6 页）&lt;/b&gt;&lt;br&gt;FCFS: running[-1] · Priority: 优先级最低&lt;br&gt;释放 block · computed=0 · PREEMPTED&lt;br&gt;回 waiting：FCFS 队首 / PRIORITY 入堆" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_L">
+  <mxGeometry x="540" y="290" width="320" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N5" value="&lt;b&gt;记账&lt;/b&gt;&lt;br&gt;num_scheduled_tokens[req] = n&lt;br&gt;token_budget −= n · input_budget −= n + draft_slots" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_L">
+  <mxGeometry x="60" y="440" width="460" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p5_D3" value="还有 running 请求&lt;br&gt;且 budget &gt; 0？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_L">
+  <mxGeometry x="130" y="550" width="320" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p5_eN1N2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.0536;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N1" target="p5_N2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN2N3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N2" target="p5_N3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN3D2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N3" target="p5_D2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD2N4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D2" target="p5_N4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD2N4_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD2N4">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN4D2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N4" target="p5_D2">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="740" y="462" /><mxPoint x="410" y="462" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN4D2_lbl" value="重试" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eN4D2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD2N5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D2" target="p5_N5">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD2N5_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD2N5">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN5D3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N5" target="p5_D3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD3N2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D3" target="p5_N2">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="70" y="805" /><mxPoint x="70" y="280" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD3N2_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD3N2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_R" value="阶段 2 · WAITING 扫描" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="980" y="200" width="880" height="700" as="geometry" />
+</mxCell>
+        <mxCell id="p5_D4" value="本步发生过抢占？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_R">
+  <mxGeometry x="130" y="50" width="320" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N6" value="&lt;b&gt;遍历 WAITING 队列（第 3 页）&lt;/b&gt;&lt;br&gt;kv_holding_waiting → async_kv / waiting 队首" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_R">
+  <mxGeometry x="60" y="200" width="460" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N7" value="&lt;b&gt;前缀缓存 + 算 num_new_tokens&lt;/b&gt;&lt;br&gt;本地 get_computed_blocks() + connector 远端命中&lt;br&gt;num_new_tokens = num_tokens − computed&lt;br&gt;long_prefill 阈值 → 按预算切 chunk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_R">
+  <mxGeometry x="60" y="310" width="460" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p5_PD" value="&lt;b&gt;异步 KV 加载（PD 分离）&lt;/b&gt;&lt;br&gt;load_kv_async → 本步不调度 token&lt;br&gt;status = WAITING_FOR_REMOTE_KVS&lt;br&gt;KV 到位后回到 WAITING 队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;dashed=1;" vertex="1" parent="p5_R">
+  <mxGeometry x="580" y="310" width="280" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p5_D5" value="allocate_slots()&lt;br&gt;成功？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_R">
+  <mxGeometry x="130" y="440" width="320" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N8" value="&lt;b&gt;准入 RUNNING&lt;/b&gt;&lt;br&gt;出队 → running.append → status=RUNNING → 记账" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p5_R">
+  <mxGeometry x="60" y="590" width="460" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N9" value="&lt;b&gt;3. 组装 SchedulerOutput&lt;/b&gt;&lt;br&gt;new / cached 请求数据 · num_scheduled_tokens · spec / encoder 输入&lt;br&gt;抢占与完成 id · KV connector metadata" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="1">
+  <mxGeometry x="1040" y="980" width="460" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p5_N10" value="&lt;b&gt;_update_after_schedule()&lt;/b&gt;&lt;br&gt;num_computed_tokens += 本步 token" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="1">
+  <mxGeometry x="1040" y="1100" width="460" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p5_EN" value="返回 SchedulerOutput" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="1">
+  <mxGeometry x="1170" y="1200" width="200" height="50" as="geometry" />
+</mxCell>
+        <mxCell id="p5_eN9N10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N9" target="p5_N10">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN10EN" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N10" target="p5_EN">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD4N6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D4" target="p5_N6">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD4N6_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD4N6">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN6N7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N6" target="p5_N7">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN7D5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N7" target="p5_D5">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN7PD" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N7" target="p5_PD">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN7PD_lbl" value="异步" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eN7PD">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD5N8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D5" target="p5_N8">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD5N8_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD5N8">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN8N6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_N8" target="p5_N6">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1010" y="825" /><mxPoint x="1010" y="435" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eN8N6_lbl" value="下一个" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eN8N6">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD5N9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D5" target="p5_N9">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1540" y="695" /><mxPoint x="1540" y="1020" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD5N9_lbl" value="否：break" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD5N9">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD4N9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D4" target="p5_N9">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="965" y="305" /><mxPoint x="965" y="1020" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD4N9_lbl" value="是：跳过 WAITING" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD4N9">
+  <mxGeometry x="0.7647" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD3D4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.25;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5_D3" target="p5_D4">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="330" y="940" /><mxPoint x="935" y="940" /><mxPoint x="935" y="277.5" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p5_eD3D4_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p5_eD3D4">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p5_notes" value="&lt;b&gt;读图要点&lt;/b&gt;&lt;br&gt;· RUNNING 阶段分配失败 → 抢占（recompute：释放 KV，下一步重算），直到成功或无人可抢&lt;br&gt;· WAITING 阶段分配失败 → break：不再看后面的请求（保 FCFS / 优先级）&lt;br&gt;· num_new_tokens = 0 → continue：跳过自己，不挡后面的人&lt;br&gt;· 队首被阻塞（等远端 KV / grammar / LoRA 超限）→ 本步跳过并放回队首，后面的请求先走&lt;br&gt;· 本步发生过抢占 → 不再调度 WAITING，直接收尾&lt;br&gt;· 展开阅读：队列见第 3 页 · 抢占见第 6 页 · allocate_slots / KV block 见第 7 页" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+  <mxGeometry x="40" y="1100" width="940" height="170" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p6" name="6 抢占逻辑">
+    <mxGraphModel dx="1900" dy="1580" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1580" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p6_title" value="抢占逻辑：KV 不够时抢谁、被抢的请求会怎样" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=24;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="14" width="1200" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p6_sub" value="本页要回答：KV 不够时调度器怎么办？抢谁？被抢的请求会怎样？ · 源码：vllm/v1/core/sched/scheduler.py:919-1015（RUNNING 扫描里的抢占循环）、1877-1923（_preempt_request）· v0.35.0 工作树" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="58" width="1820" height="26" as="geometry" />
+</mxCell>
+        <mxCell id="p6_A" value="A · 触发与循环：RUNNING 扫描里 allocate_slots() 失败之后（scheduler.py:919-1015）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="110" width="1090" height="1180" as="geometry" />
+</mxCell>
+        <mxCell id="p6_N1" value="&lt;b&gt;RUNNING 扫描到 request = running[req_index]&lt;/b&gt;&lt;br&gt;已算出 num_new_tokens &gt; 0（= 0 则 continue，跳过自己）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:815-916&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="60" y="60" width="470" height="60" as="geometry" />
+</mxCell>
+        <mxCell id="p6_D1" value="allocate_slots()&lt;br&gt;拿到新 block？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="95" y="160" width="400" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p6_D2" value="connector 有挂起传输&lt;br&gt;即将释放 block？&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:930-934&lt;/font&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="95" y="310" width="400" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p6_N2" value="&lt;b&gt;选 victim（抢占对象）&lt;/b&gt;&lt;br&gt;FCFS：running[-1] —— 最后准入的那个&lt;br&gt;PRIORITY：max(running, key=(priority, arrival_time))&lt;br&gt;= 优先级数值最大（最低）；同级取最晚到达&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:938-944&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="60" y="460" width="470" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p6_D3" value="_request_blocks_can_be_freed&lt;br&gt;(victim) 为真？&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:946-948&lt;/font&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="95" y="610" width="400" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p6_N3" value="&lt;b&gt;PRIORITY 专属：撤销 victim 在本步的调度&lt;/b&gt;&lt;br&gt;encoder 分配回滚失败 → 放弃（别的请求本步要用它的输出）&lt;br&gt;从 running 移除 victim；若它在本请求之前 → req_index −= 1&lt;br&gt;若 victim 本步已被调度过 → 归还预算、删除记录：&lt;br&gt;token_budget += n · input_budget += n + draft_slots&lt;br&gt;删除 num_scheduled_tokens / blocks / spec tokens / encoder 记录&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:950-989&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="60" y="760" width="470" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_N4" value="&lt;b&gt;_preempt_request(victim)&lt;/b&gt;&lt;br&gt;释放 KV · computed=0 · PREEMPTED · 回 waiting&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:993-998,1877&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="60" y="930" width="470" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p6_D4" value="victim == request&lt;br&gt;（抢到自己了）？&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:999-1001&lt;/font&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="95" y="1040" width="400" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p6_N6" value="&lt;b&gt;成功：记账，继续扫描&lt;/b&gt;&lt;br&gt;num_scheduled_tokens[req] = n&lt;br&gt;token_budget −= n · input_budget −= n&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1017-1025&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="160" width="360" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p6_GV" value="&lt;b&gt;放弃：本请求本步不调度&lt;/b&gt;&lt;br&gt;new_blocks is None → break&lt;br&gt;停止扫描 RUNNING&lt;br&gt;PRIORITY 且抢的是自己 → continue：&lt;br&gt;它已让出 block，后面的请求可能排得上&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1003-1015&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="510" width="360" height="140" as="geometry" />
+</mxCell>
+        <mxCell id="p6_eN1D1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_N1" target="p6_D1">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD1N6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.55;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D1" target="p6_N6">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD1N6_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD1N6">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD1D2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D1" target="p6_D2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD1D2_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD1D2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD2N2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D2" target="p6_N2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD2N2_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD2N2">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD2GV" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.1429;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D2" target="p6_GV">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="620" y="475" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD2GV_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD2GV">
+  <mxGeometry x="-0.7094" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eN2D3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_N2" target="p6_D3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD3N3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D3" target="p6_N3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD3N3_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD3N3">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD3GV" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3571;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D3" target="p6_GV">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="640" y="775" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD3GV_lbl" value="否" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD3GV">
+  <mxGeometry x="-0.584" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eN3N4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_N3" target="p6_N4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eN3GV" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5714;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_N3" target="p6_GV">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="660" y="935" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eN3GV_lbl" value="回滚失败" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eN3GV">
+  <mxGeometry x="-0.7517" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eN4D4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_N4" target="p6_D4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD4GV" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.7857;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D4" target="p6_GV">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="680" y="1205" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD4GV_lbl" value="是" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD4GV">
+  <mxGeometry x="-0.7691" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD4D1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_D4" target="p6_D1">
+  <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="70" y="1205" /><mxPoint x="70" y="325" /></Array></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eD4D1_lbl" value="重试" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p6_eD4D1">
+  <mxGeometry x="0.1287" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_X1" value="&lt;b&gt;小例子（示意）：running = [A, B, C]（FCFS）&lt;/b&gt;&lt;br&gt;① 扫到 A：A 还要 2 个 block，空闲只有 1 → 分配失败" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="690" width="360" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p6_X2" value="&lt;b&gt;② victim = running[-1] = C → 抢 C&lt;/b&gt;&lt;br&gt;释放 C 的 block · computed 归零" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="790" width="360" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p6_X3" value="&lt;b&gt;③ 重试 A：仍不够 → victim = B → 抢 B&lt;/b&gt;&lt;br&gt;释放 B 的 block · computed 归零" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="890" width="360" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p6_X4" value="&lt;b&gt;④ 重试 A：够了 → A 正常调度&lt;/b&gt;&lt;br&gt;num_scheduled_tokens[A] = n" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="990" width="360" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p6_X5" value="&lt;b&gt;⑤ B、C 回 waiting 队首，下步重算&lt;/b&gt;&lt;br&gt;（若抢到 A 自己 → 放弃，停止扫描）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_A">
+  <mxGeometry x="700" y="1090" width="360" height="70" as="geometry" />
+</mxCell>
+        <mxCell id="p6_eX12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_X1" target="p6_X2">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eX23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_X2" target="p6_X3">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eX34" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_X3" target="p6_X4">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_eX45" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p6_X4" target="p6_X5">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p6_B" value="B · 抢谁：victim 的选择 = 调度策略" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1160" y="110" width="700" height="490" as="geometry" />
+</mxCell>
+        <mxCell id="p6_B1" value="&lt;b&gt;FCFS：running[-1] —— 最后准入的那个&lt;/b&gt;&lt;br&gt;running 按准入顺序 append，越晚到的越先让位&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:944,991,1631 · request_queue.py:79-81&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_B">
+  <mxGeometry x="20" y="50" width="660" height="85" as="geometry" />
+</mxCell>
+        <mxCell id="p6_B2" value="&lt;b&gt;PRIORITY：max(running, key=(priority, arrival_time))&lt;/b&gt;&lt;br&gt;priority 数值越大越低；同级取 arrival_time 最大（最晚到达）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:939-942 · request.py:414-421&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_B">
+  <mxGeometry x="20" y="155" width="660" height="85" as="geometry" />
+</mxCell>
+        <mxCell id="p6_B3" value="&lt;b&gt;抢到自己 = 无人可抢 → 退出循环&lt;/b&gt;&lt;br&gt;FCFS：它就是 running[-1]（前面的请求都已处理过）&lt;br&gt;PRIORITY：自己优先级最低 → 抢自己；它已让出 block，&lt;br&gt;后面的高优先级请求可能排得上（continue，而不是 break）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:999-1013&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_B">
+  <mxGeometry x="20" y="260" width="660" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p6_B4" value="&lt;b&gt;被抢的请求回到 waiting&lt;/b&gt;&lt;br&gt;FCFS：prepend → 队首 · PRIORITY：重新入堆，仍按 (priority, arrival_time) 排&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1922 · request_queue.py:93-95,160-165&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=13;align=center;verticalAlign=middle;" vertex="1" parent="p6_B">
+  <mxGeometry x="20" y="380" width="660" height="85" as="geometry" />
+</mxCell>
+        <mxCell id="p6_C" value="C · _preempt_request(victim) 逐条做了什么" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1160" y="620" width="700" height="270" as="geometry" />
+</mxCell>
+        <mxCell id="p6_C1" value="① _free_request_blocks()：归还 KV block（异步 connector 可能还在写 → 延迟归还）&lt;br&gt;② encoder_cache_manager.free()：释放 encoder cache，清掉待处理的 encoder 输入&lt;br&gt;③ status = PREEMPTED；num_computed_tokens = 0（已算的 token 全部作废）&lt;br&gt;④ spec_token_ids = []：清空投机草稿 token&lt;br&gt;⑤ num_output_placeholders = 0；在飞输出标 stale（= num_in_flight_tokens）&lt;br&gt;⑥ num_preemptions += 1（统计计数 + PREEMPTED 事件）&lt;br&gt;⑦ waiting.prepend_request()：放回 waiting 队首&lt;br&gt;⑧ reset_preempted_req_ids.add()：写进 SchedulerOutput，worker 清掉该请求的状态&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1877-1923&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p6_C">
+  <mxGeometry x="20" y="50" width="660" height="190" as="geometry" />
+</mxCell>
+        <mxCell id="p6_D" value="D · 后果：本步 / 下一步 / 前缀缓存 / watermark" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1160" y="910" width="700" height="380" as="geometry" />
+</mxCell>
+        <mxCell id="p6_R1" value="&lt;b&gt;本步：不再扫描 WAITING&lt;/b&gt;&lt;br&gt;preempted_reqs 非空 → 阶段 2 整段跳过&lt;br&gt;直接进入收尾（组装 SchedulerOutput）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1073&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_D">
+  <mxGeometry x="20" y="50" width="320" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_R2" value="&lt;b&gt;下一步：重新 prefill（recompute）&lt;/b&gt;&lt;br&gt;没有 swap：KV 直接丢，computed 归零重算&lt;br&gt;worker 侧清掉该请求状态，按新请求重发&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1639-1646 · model_runner.py:1293&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_D">
+  <mxGeometry x="350" y="50" width="320" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_R3" value="&lt;b&gt;前缀缓存可能仍然命中&lt;/b&gt;&lt;br&gt;释放的 block 仍带 hash 留在 free queue&lt;br&gt;没被复用 → 下次 get_computed_blocks() 仍命中&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:812-851&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_D">
+  <mxGeometry x="20" y="200" width="320" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_R4" value="&lt;b&gt;watermark 减少频繁抢占&lt;/b&gt;&lt;br&gt;准入 waiting / preempted 请求时&lt;br&gt;（且本步已有请求被调度）&lt;br&gt;额外保留 watermark_blocks 个空闲块&lt;br&gt;显存紧张时避免反复抢占&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:566-573 · config/scheduler.py:237&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_D">
+  <mxGeometry x="350" y="200" width="320" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_E" value="E · 三种“失败”的处理对比" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="1310" width="920" height="230" as="geometry" />
+</mxCell>
+        <mxCell id="p6_E1" value="&lt;b&gt;RUNNING · allocate_slots() 失败&lt;/b&gt;&lt;br&gt;→ 抢占别人，循环重试&lt;br&gt;直到成功或无人可抢&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:919-1001&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_E">
+  <mxGeometry x="20" y="50" width="280" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_E2" value="&lt;b&gt;WAITING · allocate_slots() 失败&lt;/b&gt;&lt;br&gt;→ break：停止扫描&lt;br&gt;不看后面的请求（保 FCFS / 优先级）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1540-1547&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_E">
+  <mxGeometry x="320" y="50" width="280" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_E3" value="&lt;b&gt;num_new_tokens = 0&lt;/b&gt;&lt;br&gt;→ continue：跳过自己&lt;br&gt;不挡后面的人&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:897-915&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p6_E">
+  <mxGeometry x="620" y="50" width="280" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p6_G" value="G · 关键点 / 常见误解" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="990" y="1310" width="870" height="230" as="geometry" />
+</mxCell>
+        <mxCell id="p6_G1" value="· 抢占 = 丢 KV、下次重算（recompute）；V1 没有 swap，不会把 KV 换出到别处&lt;br&gt;· 抢占顺序 = 调度策略：FCFS 抢最后准入的，PRIORITY 抢优先级最低的&lt;br&gt;· 为什么先抢 C：running 按准入顺序 append，running[-1] 是最晚准入的 → 越晚到的越先让位&lt;br&gt;· 为什么用 while True：抢一个 victim 腾出的 block 可能仍不够，要接着抢下一个&lt;br&gt;· PREEMPTED 不是终态：已生成的 token 还在（num_tokens 不变），只是 KV 要重算&lt;br&gt;· 被抢占的请求优先回队首（FCFS）；PRIORITY 下按 (priority, arrival_time) 重新排队&lt;br&gt;· 常见误解：“抢不到就跳过这个请求”——错。RUNNING 失败会抢别人；WAITING 失败才 break&lt;br&gt;· watermark 只在准入 waiting/preempted 时保留空闲块，RUNNING 的 decode 不受它限制" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p6_G">
+  <mxGeometry x="20" y="50" width="830" height="150" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="p7" name="7 KV cache 资源生命周期">
+    <mxGraphModel dx="1900" dy="1540" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="1540" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="p7_title" value="KV cache 资源生命周期：一个 block 从哪来、到哪去" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=24;align=left;verticalAlign=top;fontColor=#1a1a1a;fontStyle=1;" vertex="1" parent="1">
+  <mxGeometry x="40" y="14" width="1200" height="42" as="geometry" />
+</mxCell>
+        <mxCell id="p7_sub" value="本页要回答：一个 KV block 从哪来、到哪去？前缀缓存怎么命中、怎么被淘汰？ · 源码：vllm/v1/core/block_pool.py · kv_cache_manager.py · kv_cache_coordinator.py · single_type_kv_cache_manager.py · kv_cache_utils.py · v0.35.0 工作树" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;fontColor=#555555;" vertex="1" parent="1">
+  <mxGeometry x="40" y="58" width="1820" height="26" as="geometry" />
+</mxCell>
+        <mxCell id="p7_A" value="A · BlockPool 的三样东西" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="110" width="440" height="600" as="geometry" />
+</mxCell>
+        <mxCell id="p7_A1" value="&lt;b&gt;blocks: list[KVCacheBlock]&lt;/b&gt;&lt;br&gt;全部 block 的元数据：block_id · ref_cnt · block_hash&lt;br&gt;prev / next_free_block（空闲链表指针）· is_null&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:147 · kv_cache_utils.py:159-184&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_A">
+  <mxGeometry x="20" y="50" width="400" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_A2" value="&lt;b&gt;free_block_queue: FreeKVCacheBlockQueue&lt;/b&gt;&lt;br&gt;空闲块双向链表，按淘汰顺序排&lt;br&gt;队首 = 最先被复用 · 队尾 = 最后被复用&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:153 · kv_cache_utils.py:248-269&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_A">
+  <mxGeometry x="20" y="150" width="400" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_A3" value="&lt;b&gt;cached_block_hash_to_block&lt;/b&gt;&lt;br&gt;(block hash + group id) → block id&lt;br&gt;前缀命中查询用；同一 hash 可登记多个 block&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:156,38-104&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_A">
+  <mxGeometry x="20" y="250" width="400" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_A4" value="&lt;b&gt;GPU 显存：num_gpu_blocks 个 KV block&lt;/b&gt;&lt;br&gt;BlockPool 只管元数据与顺序，不搬 KV&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:139-149&lt;/font&gt;" style="shape=cylinder3;size=12;boundedLbl=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_A">
+  <mxGeometry x="20" y="350" width="400" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_A5" value="&lt;b&gt;为什么 free queue 要排序？&lt;/b&gt;&lt;br&gt;复用一个 block = 覆盖它原来的 KV&lt;br&gt;所以队列顺序 = 淘汰顺序：&lt;br&gt;先出队的先被覆盖；后释放的已缓存块排在后面&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_utils.py:257-264&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p7_A">
+  <mxGeometry x="20" y="450" width="400" height="130" as="geometry" />
+</mxCell>
+        <mxCell id="p7_B" value="B · block 状态机：ref_cnt × block_hash（四个状态）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="500" y="110" width="1000" height="600" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BH1" value="block_hash = None（未登记）" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;fontColor=#555555;" vertex="1" parent="p7_B">
+  <mxGeometry x="130" y="45" width="300" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BH2" value="block_hash ≠ None（已登记）" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;fontColor=#555555;" vertex="1" parent="p7_B">
+  <mxGeometry x="630" y="45" width="300" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BR1" value="&lt;b&gt;空闲&lt;/b&gt;&lt;br&gt;ref_cnt = 0" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;fontColor=#555555;" vertex="1" parent="p7_B">
+  <mxGeometry x="20" y="95" width="100" height="50" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BR2" value="&lt;b&gt;已分配&lt;/b&gt;&lt;br&gt;ref_cnt ≥ 1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;fontColor=#555555;" vertex="1" parent="p7_B">
+  <mxGeometry x="20" y="295" width="100" height="50" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SA" value="&lt;b&gt;空闲 · 未缓存&lt;/b&gt;&lt;br&gt;ref_cnt = 0 · block_hash = None&lt;br&gt;在 free queue 里，最先被复用" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_B">
+  <mxGeometry x="130" y="75" width="300" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SB" value="&lt;b&gt;空闲 · 已缓存&lt;/b&gt;&lt;br&gt;ref_cnt = 0 · block_hash ≠ None&lt;br&gt;可被 touch 命中，也可被淘汰复用" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_B">
+  <mxGeometry x="630" y="75" width="300" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SC" value="&lt;b&gt;已分配 · 未缓存&lt;/b&gt;&lt;br&gt;ref_cnt ≥ 1 · block_hash = None&lt;br&gt;正在写入 / 还没写满的块" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_B">
+  <mxGeometry x="130" y="275" width="300" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SD" value="&lt;b&gt;已分配 · 已缓存&lt;/b&gt;&lt;br&gt;ref_cnt ≥ 1 · block_hash ≠ None&lt;br&gt;完整块已登记；可被别的请求共享" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_B">
+  <mxGeometry x="630" y="275" width="300" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p7_eAC" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.3;exitY=1;exitDx=0;exitDy=0;entryX=0.3;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p7_SA" target="p7_SC">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eAC_lbl" value="get_new_blocks()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p7_eAC">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eCA" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.7;exitY=0;exitDx=0;exitDy=0;entryX=0.7;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p7_SC" target="p7_SA">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eCA_lbl" value="free_blocks()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p7_eCA">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eDB" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.3;exitY=0;exitDx=0;exitDy=0;entryX=0.3;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="p7_SD" target="p7_SB">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eDB_lbl" value="free_blocks()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p7_eDB">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eBD" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0.7;exitY=1;exitDx=0;exitDy=0;entryX=0.7;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p7_SB" target="p7_SD">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eBD_lbl" value="touch()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p7_eBD">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eCD" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p7_SC" target="p7_SD">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eCD_lbl" value="cache_full_blocks()" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p7_eCD">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eBA" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=classic;endFill=1;fontFamily=Helvetica;fontSize=12;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p7_SB" target="p7_SA">
+  <mxGeometry relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_eBA_lbl" value="淘汰旧 hash" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontFamily=Helvetica;fontSize=12;labelBackgroundColor=#ffffff;" vertex="1" connectable="0" parent="p7_eBA">
+  <mxGeometry x="0" y="0" relative="1" as="geometry"></mxGeometry>
+</mxCell>
+        <mxCell id="p7_BL" value="① get_new_blocks(n)：free queue 队首出队 n 个，ref_cnt = 1；带 hash 的块出队时先被 _maybe_evict_cached_block() 淘汰&lt;br&gt;② cache_full_blocks()：块写满 → set_block_hash() + 登记进 cached_block_hash_to_block（ref_cnt 仍 ≥ 1）&lt;br&gt;③ free_blocks()：ref_cnt −= 1；归零后回 free queue —— 未缓存的放队首（先复用），已缓存的放队尾（LRU）&lt;br&gt;④ touch()：另一个请求前缀命中同一块 → ref_cnt += 1；若原本 ref_cnt = 0，先从 free queue 移出（不再被淘汰）&lt;br&gt;⑤ 淘汰旧 hash（上面的箭头）：_maybe_evict_cached_block() 清掉 hash 条目，块仍在 free queue&lt;br&gt;　· 正常路径：① 出队复用时 —— 空闲·已缓存 直接变成 已分配·未缓存&lt;br&gt;　· 主动触发：evict_blocks() / reset_prefix_cache()&lt;br&gt;⑥ 归还顺序：按请求的 block 表逆序释放，tail 块先被淘汰&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:681-722, 203-278, 788-806, 812-853, 765-786 · single_type_kv_cache_manager.py:732-740&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p7_B">
+  <mxGeometry x="20" y="400" width="960" height="170" as="geometry" />
+</mxCell>
+        <mxCell id="p7_F" value="F · KV connector（远端 KV）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1520" y="110" width="340" height="600" as="geometry" />
+</mxCell>
+        <mxCell id="p7_F1" value="&lt;b&gt;ext_comp：远端已算的 token&lt;/b&gt;&lt;br&gt;allocate_external_computed_blocks()&lt;br&gt;分配新块（本地没缓存，不 touch）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;single_type_kv_cache_manager.py:441-490&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_F">
+  <mxGeometry x="20" y="50" width="300" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_F2" value="&lt;b&gt;delay_cache_blocks = True&lt;/b&gt;&lt;br&gt;异步加载期间先不登记缓存&lt;br&gt;（KV 传完才有内容）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:457-459,677-678&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_F">
+  <mxGeometry x="20" y="180" width="300" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_F3" value="&lt;b&gt;加载完成 → 才登记缓存&lt;/b&gt;&lt;br&gt;_update_waiting_for_remote_kv()&lt;br&gt;→ cache_blocks()；失败只缓存有效前缀&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3805-3839&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_F">
+  <mxGeometry x="20" y="310" width="300" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_F4" value="&lt;b&gt;加载失败&lt;/b&gt;&lt;br&gt;有效前缀之外 → 重新计算&lt;br&gt;0 个有效 token → 释放全部 block&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3814-3835&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_F">
+  <mxGeometry x="20" y="440" width="300" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_C" value="C · allocate_slots()：一次分配的 block 布局与三个阶段（kv_cache_manager.py:428-691）" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="730" width="900" height="560" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SG1" value="&lt;b&gt;comp&lt;/b&gt;&lt;br&gt;已算，已有 block&lt;br&gt;ref_cnt 已加" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="20" y="50" width="170" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SG2" value="&lt;b&gt;new_comp&lt;/b&gt;&lt;br&gt;本次前缀命中&lt;br&gt;ref_cnt 待 touch" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="190" y="50" width="170" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SG3" value="&lt;b&gt;ext_comp&lt;/b&gt;&lt;br&gt;connector 远端已算&lt;br&gt;本地无 · 远端有" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="360" y="50" width="170" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SG4" value="&lt;b&gt;new&lt;/b&gt;&lt;br&gt;本步要算的 token&lt;br&gt;含未验证 draft" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="530" y="50" width="170" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p7_SG5" value="&lt;b&gt;lookahead&lt;/b&gt;&lt;br&gt;投机预留&lt;br&gt;本步不计算" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="700" y="50" width="170" height="75" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BAR1" value="Prefix-cached（comp + new_comp + ext_comp）：滑窗外可提前释放" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="p7_C">
+  <mxGeometry x="20" y="135" width="510" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BAR2" value="to be allocated：要分配 block（ext_comp + new + lookahead）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="p7_C">
+  <mxGeometry x="360" y="165" width="520" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BAR3" value="to be cached：写满就登记（封顶 num_tokens）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="p7_C">
+  <mxGeometry x="360" y="195" width="340" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p7_BAR4" value="to be computed：本步要算（new + lookahead）" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=11;align=left;verticalAlign=middle;spacingLeft=8;" vertex="1" parent="p7_C">
+  <mxGeometry x="530" y="225" width="350" height="24" as="geometry" />
+</mxCell>
+        <mxCell id="p7_ST1" value="&lt;b&gt;① 先释放、再判断够不够&lt;/b&gt;&lt;br&gt;remove_skipped_blocks()&lt;br&gt;先释放滑窗外用不到的块&lt;br&gt;get_num_blocks_to_allocate() 算缺口&lt;br&gt;不够 → return None（不分配）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:607-651&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="20" y="270" width="280" height="150" as="geometry" />
+</mxCell>
+        <mxCell id="p7_ST2" value="&lt;b&gt;② 认领前缀块&lt;/b&gt;&lt;br&gt;本地命中块 touch()：ref_cnt++&lt;br&gt;移出 free queue，不再被淘汰&lt;br&gt;ext_comp：分配新块等远端写入&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:653-666&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="310" y="270" width="280" height="150" as="geometry" />
+</mxCell>
+        <mxCell id="p7_ST3" value="&lt;b&gt;③ 分配新块 + 登记缓存&lt;/b&gt;&lt;br&gt;allocate_new_blocks(new + lookahead)&lt;br&gt;cache_blocks()：登记写满的块&lt;br&gt;delay_cache_blocks 时先不登记&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:668-691&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_C">
+  <mxGeometry x="600" y="270" width="280" height="150" as="geometry" />
+</mxCell>
+        <mxCell id="p7_NONE" value="&lt;b&gt;什么时候返回 None？&lt;/b&gt;&lt;br&gt;· 缺块：num_blocks_to_allocate + watermark_blocks &gt; 空闲块 − reserved_blocks&lt;br&gt;· 整条序列放不下（full_sequence_must_fit）：准入新请求时先查全长，避免 chunked prefill 边算边抢&lt;br&gt;· watermark 只对 WAITING / PREEMPTED 请求生效，且要求本步已有请求被调度（has_scheduled_reqs）&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:566-573,595-600,636-651&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p7_C">
+  <mxGeometry x="20" y="440" width="860" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_D" value="D · 前缀缓存：hash 链 · 登记 · 命中" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="960" y="730" width="480" height="560" as="geometry" />
+</mxCell>
+        <mxCell id="p7_D1" value="&lt;b&gt;block hash 链：父 hash + 本块 token + extra keys&lt;/b&gt;&lt;br&gt;hash(parent_hash, block_tokens, extra_keys)&lt;br&gt;extra_keys：LoRA · 多模态 · cache_salt · prompt embeds&lt;br&gt;链式 → 中间缺一块，后面全部缺失&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_utils.py:747-776,677-715&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_D">
+  <mxGeometry x="20" y="50" width="440" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p7_D2" value="&lt;b&gt;cache_blocks()：只有完整块才登记&lt;/b&gt;&lt;br&gt;num_full_blocks = min(num_tokens, 已 hash 的 token 数) // block_size&lt;br&gt;→ cache_full_blocks() 写 hash + 登记进 hash 表&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:847-857 · block_pool.py:203-278&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_D">
+  <mxGeometry x="20" y="160" width="440" height="90" as="geometry" />
+</mxCell>
+        <mxCell id="p7_D3" value="&lt;b&gt;get_computed_blocks()：最长命中前缀&lt;/b&gt;&lt;br&gt;find_longest_cache_hit()：从第 0 块起逐块查 hash&lt;br&gt;最后 1 个 token 必重算（要出 logits）→ 上限 num_tokens − 1&lt;br&gt;命中块在 allocate_slots 阶段 ② 才 touch&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:315-377 · request.py:357-361&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_D">
+  <mxGeometry x="20" y="270" width="440" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_D4" value="&lt;b&gt;部分块命中 → copy-on-write&lt;/b&gt;&lt;br&gt;命中落在块内部：allocate_new_blocks() 多取 1 个新块&lt;br&gt;_apply_cow()：换成私有副本，源块与副本都保留引用&lt;br&gt;take_kv_cache_block_copies() → worker 拷贝后释放&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;single_type_kv_cache_manager.py:511-520,588-608 · scheduler.py:1777-1786&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_D">
+  <mxGeometry x="20" y="400" width="440" height="110" as="geometry" />
+</mxCell>
+        <mxCell id="p7_E" value="E · 释放路径：谁把 block 还回去" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="1460" y="730" width="400" height="560" as="geometry" />
+</mxCell>
+        <mxCell id="p7_E1" value="&lt;b&gt;请求结束&lt;/b&gt;&lt;br&gt;_free_request() → _free_blocks()&lt;br&gt;kv_cache_manager.free()：逆序归还&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3312-3352 · single_type_kv_cache_manager.py:732-740&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_E">
+  <mxGeometry x="20" y="50" width="360" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_E2" value="&lt;b&gt;被抢占&lt;/b&gt;&lt;br&gt;_preempt_request() → _free_request_blocks()&lt;br&gt;KV 丢弃，请求回 waiting 重算&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:1895&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_E">
+  <mxGeometry x="20" y="150" width="360" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_E3" value="&lt;b&gt;滑窗外的块提前释放&lt;/b&gt;&lt;br&gt;remove_skipped_blocks()&lt;br&gt;表项换成 null_block，块归还池子&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;kv_cache_manager.py:616-620 · single_type_kv_cache_manager.py:822&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_E">
+  <mxGeometry x="20" y="250" width="360" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_E4" value="&lt;b&gt;延迟释放（先记账，稍后归还）&lt;/b&gt;&lt;br&gt;KV 传输未完成：connector 要求 delay_free&lt;br&gt;in-flight step 可能还在写：deferred_frees&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3340-3344,3369-3404,3909-3924&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_E">
+  <mxGeometry x="20" y="350" width="360" height="100" as="geometry" />
+</mxCell>
+        <mxCell id="p7_E5" value="&lt;b&gt;block copy（CoW）&lt;/b&gt;&lt;br&gt;源块与副本保留引用，拷贝完成后释放&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;scheduler.py:3380-3389&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontFamily=Helvetica;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="p7_E">
+  <mxGeometry x="20" y="470" width="360" height="80" as="geometry" />
+</mxCell>
+        <mxCell id="p7_G" value="G · 关键点 / 常见误解" style="swimlane;startSize=30;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=16;fontStyle=1;align=left;spacingLeft=10;container=1;pointerEvents=0;" vertex="1" parent="1">
+  <mxGeometry x="40" y="1310" width="1820" height="190" as="geometry" />
+</mxCell>
+        <mxCell id="p7_G1" value="· 前缀缓存的块是“空闲但可复用”的：ref_cnt = 0 仍在 free queue 里，淘汰顺序 = free queue 的出队顺序&lt;br&gt;· 释放 ≠ 立刻被覆盖：归还的块排在队尾（已缓存）或队首（未缓存），轮到它才被复用；延迟释放还要等 in-flight step 写完&lt;br&gt;· watermark 只在准入 waiting / preempted 请求时保留空闲块；RUNNING 的 decode 不受它限制&lt;br&gt;· 常见误解：“block 写满就自动进前缀缓存”——要 cache_blocks() 登记才有 hash；异步 KV 加载期间 delay_cache_blocks 先不登记&lt;br&gt;· 常见误解：“touch 只是计数”——ref_cnt = 0 的块被 touch 时会移出 free queue，从此不会被淘汰复用&lt;br&gt;&lt;font color=&quot;#8c8c8c&quot; style=&quot;font-size:10px&quot;&gt;block_pool.py:681-853 · kv_cache_manager.py:566-573,677-678&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontFamily=Helvetica;fontSize=12;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="p7_G">
+  <mxGeometry x="20" y="50" width="1780" height="120" as="geometry" />
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
