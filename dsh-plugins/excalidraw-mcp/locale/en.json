@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Excalidraw canvas (MCP)",
+    "description": "Connects the local mcp-excalidraw-server so the agent can draw, inspect and export Excalidraw diagrams. Every session gets mcp__excalidraw__* tools and a live canvas at http://127.0.0.1:3000. Runs a third-party npm package through npx; the canvas is shared by all sessions and is not saved until a diagram is exported."
+  }
+}

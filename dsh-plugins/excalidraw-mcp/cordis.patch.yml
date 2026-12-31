@@ -1,0 +1,12 @@
+- insert:
+    - id: mcp-excalidraw
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: excalidraw
+        transport: stdio
+        command: npx
+        args: ['-y', 'mcp-excalidraw-server@2.2.0']
+        env:
+          EXCALIDRAW_EXPORT_DIR: 'C:\Users\Huawei_Test1\workspace\projects'
+        startupTimeoutMs: 120000
+        failOnStartupError: true

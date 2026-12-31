@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Excalidraw 画布（MCP）",
+    "description": "接入本地 mcp-excalidraw-server，让 Agent 能画图、截图自查并导出 Excalidraw 图。每个会话都会多出 mcp__excalidraw__* 工具，并在 http://127.0.0.1:3000 启动实时画布。通过 npx 运行第三方 npm 包；画布由所有会话共用，导出前不会保存。"
+  }
+}
