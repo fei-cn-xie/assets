@@ -5,3 +5,4 @@ __pycache__/
 .uv-cache/
 .pytest_tmp*/
 labs/mcp_tools/tests/.workspaces/
+**/.DS_Store
